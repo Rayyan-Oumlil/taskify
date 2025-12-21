@@ -1,0 +1,337 @@
+services:
+  # Task Service Database
+  task-db:
+    image: postgres:15-alpine
+    container_name: task-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: taskdb
+    ports:
+      - "5433:5432"
+    volumes:
+      - task-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # User Service Database
+  user-db:
+    image: postgres:15-alpine
+    container_name: user-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: userdb
+    ports:
+      - "5434:5432"
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Notification Service Database
+  notification-db:
+    image: postgres:15-alpine
+    container_name: notification-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: notificationdb
+    ports:
+      - "5435:5432"
+    volumes:
+      - notification-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Project Service Database
+  project-db:
+    image: postgres:15-alpine
+    container_name: project-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: projectdb
+    ports:
+      - "5436:5432"
+    volumes:
+      - project-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Team Service Database
+  team-db:
+    image: postgres:15-alpine
+    container_name: team-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: teamdb
+    ports:
+      - "5437:5432"
+    volumes:
+      - team-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Document Service Database
+  document-db:
+    image: postgres:15-alpine
+    container_name: document-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: documentdb
+    ports:
+      - "5438:5432"
+    volumes:
+      - document-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Chat Service Database
+  chat-db:
+    image: postgres:15-alpine
+    container_name: chat-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: chatdb
+    ports:
+      - "5439:5432"
+    volumes:
+      - chat-db-data:/var/lib/postgresql/data
+    networks:
+      - taskapp-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Task Service
+  task-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.task-service
+    container_name: task-service
+    environment:
+      PORT: "8081"
+      DB_HOST: task-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: taskdb
+    ports:
+      - "8081:8081"
+    depends_on:
+      task-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # User Service
+  user-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.user-service
+    container_name: user-service
+    environment:
+      PORT: "8082"
+      DB_HOST: user-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: userdb
+    ports:
+      - "8082:8082"
+    depends_on:
+      user-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # Notification Service
+  notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.notification-service
+    container_name: notification-service
+    environment:
+      PORT: "8083"
+      DB_HOST: notification-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: notificationdb
+    ports:
+      - "8083:8083"
+    depends_on:
+      notification-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # Project Service
+  project-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.project-service
+    container_name: project-service
+    environment:
+      PORT: "8084"
+      DB_HOST: project-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: projectdb
+    ports:
+      - "8084:8084"
+    depends_on:
+      project-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # Team Service
+  team-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.team-service
+    container_name: team-service
+    environment:
+      PORT: "8085"
+      DB_HOST: team-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: teamdb
+    ports:
+      - "8085:8085"
+    depends_on:
+      team-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # Document Service
+  document-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.document-service
+    container_name: document-service
+    environment:
+      PORT: "8086"
+      DB_HOST: document-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: documentdb
+    ports:
+      - "8086:8086"
+    depends_on:
+      document-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # Chat Service
+  chat-service:
+    build:
+      context: .
+      dockerfile: Dockerfile.chat-service
+    container_name: chat-service
+    environment:
+      PORT: "8087"
+      DB_HOST: chat-db
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: chatdb
+    ports:
+      - "8087:8087"
+    depends_on:
+      chat-db:
+        condition: service_healthy
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile.api-gateway
+    container_name: api-gateway
+    environment:
+      PORT: "8080"
+      TASK_SERVICE_URL: http://task-service:8081
+      USER_SERVICE_URL: http://user-service:8082
+      NOTIFICATION_SERVICE_URL: http://notification-service:8083
+      PROJECT_SERVICE_URL: http://project-service:8084
+      TEAM_SERVICE_URL: http://team-service:8085
+      DOCUMENT_SERVICE_URL: http://document-service:8086
+      CHAT_SERVICE_URL: http://chat-service:8087
+    ports:
+      - "8080:8080"
+    depends_on:
+      - task-service
+      - user-service
+      - notification-service
+      - project-service
+      - team-service
+      - document-service
+      - chat-service
+    networks:
+      - taskapp-network
+    restart: unless-stopped
+
+networks:
+  taskapp-network:
+    driver: bridge
+
+volumes:
+  task-db-data:
+  user-db-data:
+  notification-db-data:
+  project-db-data:
+  team-db-data:
+  document-db-data:
+  chat-db-data:
+

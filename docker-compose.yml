@@ -4,8 +4,8 @@ services:
     image: postgres:15-alpine
     container_name: task-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: taskdb
     ports:
       - "5433:5432"
@@ -14,7 +14,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,8 +24,8 @@ services:
     image: postgres:15-alpine
     container_name: user-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: userdb
     ports:
       - "5434:5432"
@@ -34,7 +34,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -44,8 +44,8 @@ services:
     image: postgres:15-alpine
     container_name: notification-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: notificationdb
     ports:
       - "5435:5432"
@@ -54,7 +54,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -64,8 +64,8 @@ services:
     image: postgres:15-alpine
     container_name: project-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: projectdb
     ports:
       - "5436:5432"
@@ -74,7 +74,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -84,8 +84,8 @@ services:
     image: postgres:15-alpine
     container_name: team-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: teamdb
     ports:
       - "5437:5432"
@@ -94,7 +94,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -104,8 +104,8 @@ services:
     image: postgres:15-alpine
     container_name: document-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: documentdb
     ports:
       - "5438:5432"
@@ -114,7 +114,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -124,8 +124,8 @@ services:
     image: postgres:15-alpine
     container_name: chat-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: chatdb
     ports:
       - "5439:5432"
@@ -134,7 +134,7 @@ services:
     networks:
       - taskapp-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -149,8 +149,8 @@ services:
       PORT: "8081"
       DB_HOST: task-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: taskdb
     ports:
       - "8081:8081"
@@ -171,8 +171,8 @@ services:
       PORT: "8082"
       DB_HOST: user-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: userdb
     ports:
       - "8082:8082"
@@ -193,8 +193,8 @@ services:
       PORT: "8083"
       DB_HOST: notification-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: notificationdb
     ports:
       - "8083:8083"
@@ -215,8 +215,8 @@ services:
       PORT: "8084"
       DB_HOST: project-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: projectdb
     ports:
       - "8084:8084"
@@ -237,8 +237,8 @@ services:
       PORT: "8085"
       DB_HOST: team-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: teamdb
     ports:
       - "8085:8085"
@@ -259,8 +259,8 @@ services:
       PORT: "8086"
       DB_HOST: document-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: documentdb
     ports:
       - "8086:8086"
@@ -281,8 +281,8 @@ services:
       PORT: "8087"
       DB_HOST: chat-db
       DB_PORT: "5432"
-      DB_USER: postgres
-      DB_PASSWORD: postgres
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: chatdb
     ports:
       - "8087:8087"

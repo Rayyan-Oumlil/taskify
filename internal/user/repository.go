@@ -6,15 +6,12 @@ import (
 	"taskapp/pkg/database"
 )
 
-// Repository handles database operations for users
 type Repository struct{}
 
-// NewRepository creates a new user repository
 func NewRepository() *Repository {
 	return &Repository{}
 }
 
-// Create creates a new user in the database
 func (r *Repository) Create(user *User) error {
 	query := `INSERT INTO users (username, name, email, password_hash, image_url, working_hours_start, working_hours_end, working_hours_timezone, team, created_at) 
 			  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW()) RETURNING id, created_at`
@@ -28,7 +25,6 @@ func (r *Repository) Create(user *User) error {
 	return nil
 }
 
-// GetByID retrieves a user by ID
 func (r *Repository) GetByID(id int) (*User, error) {
 	user := &User{}
 	query := `SELECT id, username, name, email, image_url, working_hours_start, working_hours_end, working_hours_timezone, team, created_at FROM users WHERE id = $1`
@@ -45,7 +41,6 @@ func (r *Repository) GetByID(id int) (*User, error) {
 	return user, nil
 }
 
-// GetByEmail retrieves a user by email
 func (r *Repository) GetByEmail(email string) (*User, error) {
 	user := &User{}
 	query := `SELECT id, username, name, email, password_hash, image_url, working_hours_start, working_hours_end, working_hours_timezone, team, created_at FROM users WHERE email = $1`
@@ -62,7 +57,6 @@ func (r *Repository) GetByEmail(email string) (*User, error) {
 	return user, nil
 }
 
-// GetAll retrieves all users
 func (r *Repository) GetAll() ([]*User, error) {
 	query := `SELECT id, username, name, email, image_url, working_hours_start, working_hours_end, working_hours_timezone, team, created_at FROM users ORDER BY created_at DESC`
 	

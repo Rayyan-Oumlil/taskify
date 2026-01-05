@@ -7,17 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Handler handles HTTP requests for tasks
 type Handler struct {
 	service *Service
 }
 
-// NewHandler creates a new task handler
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// CreateTask handles task creation
 func (h *Handler) CreateTask(c *gin.Context) {
 	var req CreateTaskRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -34,7 +31,6 @@ func (h *Handler) CreateTask(c *gin.Context) {
 	c.JSON(http.StatusCreated, task)
 }
 
-// GetTask handles getting a task by ID
 func (h *Handler) GetTask(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -52,7 +48,6 @@ func (h *Handler) GetTask(c *gin.Context) {
 	c.JSON(http.StatusOK, task)
 }
 
-// GetAllTasks handles getting all tasks
 func (h *Handler) GetAllTasks(c *gin.Context) {
 	tasks, err := h.service.GetAllTasks()
 	if err != nil {
@@ -63,7 +58,6 @@ func (h *Handler) GetAllTasks(c *gin.Context) {
 	c.JSON(http.StatusOK, tasks)
 }
 
-// UpdateTask handles task updates
 func (h *Handler) UpdateTask(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -87,7 +81,6 @@ func (h *Handler) UpdateTask(c *gin.Context) {
 	c.JSON(http.StatusOK, task)
 }
 
-// DeleteTask handles task deletion
 func (h *Handler) DeleteTask(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -105,7 +98,6 @@ func (h *Handler) DeleteTask(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "task deleted successfully"})
 }
 
-// SetupRoutes sets up the routes for task service
 func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api := router.Group("/tasks")
 	{

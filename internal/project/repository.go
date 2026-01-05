@@ -6,15 +6,12 @@ import (
 	"taskapp/pkg/database"
 )
 
-// Repository handles database operations for projects
 type Repository struct{}
 
-// NewRepository creates a new project repository
 func NewRepository() *Repository {
 	return &Repository{}
 }
 
-// Create creates a new project in the database
 func (r *Repository) Create(project *Project) error {
 	query := `INSERT INTO projects (name, color, user_id, created_at, updated_at) 
 			  VALUES ($1, $2, $3, NOW(), NOW()) RETURNING id, created_at, updated_at`
@@ -28,7 +25,6 @@ func (r *Repository) Create(project *Project) error {
 	return nil
 }
 
-// GetByID retrieves a project by ID
 func (r *Repository) GetByID(id int) (*Project, error) {
 	project := &Project{}
 	query := `SELECT id, name, color, user_id, created_at, updated_at 
@@ -47,7 +43,6 @@ func (r *Repository) GetByID(id int) (*Project, error) {
 	return project, nil
 }
 
-// GetAll retrieves all projects
 func (r *Repository) GetAll() ([]*Project, error) {
 	query := `SELECT id, name, color, user_id, created_at, updated_at 
 			  FROM projects ORDER BY created_at DESC`
@@ -74,7 +69,6 @@ func (r *Repository) GetAll() ([]*Project, error) {
 	return projects, nil
 }
 
-// GetByUserID retrieves all projects for a user
 func (r *Repository) GetByUserID(userID int) ([]*Project, error) {
 	query := `SELECT id, name, color, user_id, created_at, updated_at 
 			  FROM projects WHERE user_id = $1 ORDER BY created_at DESC`
@@ -118,7 +112,6 @@ func (r *Repository) Update(id int, project *Project) error {
 	return nil
 }
 
-// Delete removes a project from the database
 func (r *Repository) Delete(id int) error {
 	query := `DELETE FROM projects WHERE id = $1`
 	result, err := database.DB.Exec(query, id)

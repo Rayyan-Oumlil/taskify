@@ -7,17 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Handler handles HTTP requests for users
 type Handler struct {
 	service *Service
 }
 
-// NewHandler creates a new user handler
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// Register handles user registration
 func (h *Handler) Register(c *gin.Context) {
 	var req CreateUserRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -46,7 +43,6 @@ func (h *Handler) Register(c *gin.Context) {
 	c.JSON(http.StatusCreated, response)
 }
 
-// Login handles user login
 func (h *Handler) Login(c *gin.Context) {
 	var req LoginRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -68,7 +64,6 @@ func (h *Handler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// GetUser handles getting a user by ID
 func (h *Handler) GetUser(c *gin.Context) {
 	idStr := c.Param("id")
 	id, err := strconv.Atoi(idStr)
@@ -98,7 +93,6 @@ func (h *Handler) GetUser(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// GetAllUsers handles getting all users
 func (h *Handler) GetAllUsers(c *gin.Context) {
 	users, err := h.service.GetAllUsers()
 	if err != nil {
@@ -125,7 +119,6 @@ func (h *Handler) GetAllUsers(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
-// SetupRoutes sets up the routes for user service
 func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api := router.Group("/users")
 	{

@@ -5,17 +5,14 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// Service handles business logic for users
 type Service struct {
 	repo *Repository
 }
 
-// NewService creates a new user service
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-// Register creates a new user
 func (s *Service) Register(req *CreateUserRequest) (*User, error) {
 	// Check if user already exists
 	_, err := s.repo.GetByEmail(req.Email)
@@ -74,12 +71,10 @@ func (s *Service) Login(req *LoginRequest) (*User, error) {
 	return user, nil
 }
 
-// GetUser retrieves a user by ID
 func (s *Service) GetUser(id int) (*User, error) {
 	return s.repo.GetByID(id)
 }
 
-// GetAllUsers retrieves all users
 func (s *Service) GetAllUsers() ([]*User, error) {
 	return s.repo.GetAll()
 }

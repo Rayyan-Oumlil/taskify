@@ -7,17 +7,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Handler handles HTTP requests for notifications
 type Handler struct {
 	service *Service
 }
 
-// NewHandler creates a new notification handler
 func NewHandler(service *Service) *Handler {
 	return &Handler{service: service}
 }
 
-// CreateNotification handles notification creation
 func (h *Handler) CreateNotification(c *gin.Context) {
 	var req CreateNotificationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -34,7 +31,6 @@ func (h *Handler) CreateNotification(c *gin.Context) {
 	c.JSON(http.StatusCreated, notification)
 }
 
-// GetNotifications handles getting notifications for a user
 func (h *Handler) GetNotifications(c *gin.Context) {
 	userIDStr := c.Param("userId")
 	userID, err := strconv.Atoi(userIDStr)
@@ -52,7 +48,6 @@ func (h *Handler) GetNotifications(c *gin.Context) {
 	c.JSON(http.StatusOK, notifications)
 }
 
-// SetupRoutes sets up the routes for notification service
 func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api := router.Group("/notifications")
 	{

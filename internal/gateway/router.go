@@ -6,7 +6,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// SetupRouter sets up all routes for the API Gateway
 func SetupRouter(cfg *config.Config) *gin.Engine {
 	router := gin.Default()
 	

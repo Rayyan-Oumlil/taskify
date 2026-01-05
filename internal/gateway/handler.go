@@ -9,13 +9,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Handler handles API Gateway requests
 type Handler struct {
 	config *config.Config
 	client *http.Client
 }
 
-// NewHandler creates a new gateway handler
 func NewHandler(cfg *config.Config) *Handler {
 	return &Handler{
 		config: cfg,
@@ -112,7 +110,6 @@ func (h *Handler) ProxyRequest(targetURL string) gin.HandlerFunc {
 	}
 }
 
-// HealthCheck handles health check requests
 func (h *Handler) HealthCheck(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"status": "healthy",

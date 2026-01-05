@@ -7,15 +7,12 @@ import (
 	"taskapp/pkg/database"
 )
 
-// Repository handles database operations for documents
 type Repository struct{}
 
-// NewRepository creates a new document repository
 func NewRepository() *Repository {
 	return &Repository{}
 }
 
-// Create creates a new document in the database
 func (r *Repository) Create(doc *Document) error {
 	tagsJSON, _ := json.Marshal(doc.Tags)
 	query := `INSERT INTO documents (name, type, size, owner_id, folder, tags, is_starred, thumbnail, description, created_at, modified_at) 
@@ -32,7 +29,6 @@ func (r *Repository) Create(doc *Document) error {
 	return nil
 }
 
-// GetByID retrieves a document by ID
 func (r *Repository) GetByID(id int) (*Document, error) {
 	doc := &Document{}
 	var tagsJSON string
@@ -66,7 +62,6 @@ func (r *Repository) GetByID(id int) (*Document, error) {
 	return doc, nil
 }
 
-// GetAll retrieves all documents
 func (r *Repository) GetAll() ([]*Document, error) {
 	query := `SELECT id, name, type, size, owner_id, folder, tags, is_starred, thumbnail, description, created_at, modified_at 
 			  FROM documents ORDER BY created_at DESC`
@@ -80,7 +75,6 @@ func (r *Repository) GetAll() ([]*Document, error) {
 	return r.scanDocuments(rows)
 }
 
-// GetByOwner retrieves all documents for an owner
 func (r *Repository) GetByOwner(ownerID int) ([]*Document, error) {
 	query := `SELECT id, name, type, size, owner_id, folder, tags, is_starred, thumbnail, description, created_at, modified_at 
 			  FROM documents WHERE owner_id = $1 ORDER BY created_at DESC`
@@ -124,7 +118,6 @@ func (r *Repository) Update(id int, doc *Document) error {
 	return nil
 }
 
-// Delete removes a document from the database
 func (r *Repository) Delete(id int) error {
 	query := `DELETE FROM documents WHERE id = $1`
 	result, err := database.DB.Exec(query, id)

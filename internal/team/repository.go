@@ -6,15 +6,12 @@ import (
 	"taskapp/pkg/database"
 )
 
-// Repository handles database operations for teams
 type Repository struct{}
 
-// NewRepository creates a new team repository
 func NewRepository() *Repository {
 	return &Repository{}
 }
 
-// Create creates a new team in the database
 func (r *Repository) Create(team *Team) error {
 	query := `INSERT INTO teams (name, color, created_at, updated_at) 
 			  VALUES ($1, $2, NOW(), NOW()) RETURNING id, created_at, updated_at`
@@ -28,7 +25,6 @@ func (r *Repository) Create(team *Team) error {
 	return nil
 }
 
-// GetByID retrieves a team by ID
 func (r *Repository) GetByID(id int) (*Team, error) {
 	team := &Team{}
 	query := `SELECT id, name, color, created_at, updated_at 
@@ -46,7 +42,6 @@ func (r *Repository) GetByID(id int) (*Team, error) {
 	return team, nil
 }
 
-// GetAll retrieves all teams
 func (r *Repository) GetAll() ([]*Team, error) {
 	query := `SELECT id, name, color, created_at, updated_at 
 			  FROM teams ORDER BY name ASC`
@@ -89,7 +84,6 @@ func (r *Repository) Update(id int, team *Team) error {
 	return nil
 }
 
-// Delete removes a team from the database
 func (r *Repository) Delete(id int) error {
 	query := `DELETE FROM teams WHERE id = $1`
 	result, err := database.DB.Exec(query, id)
@@ -109,7 +103,6 @@ func (r *Repository) Delete(id int) error {
 	return nil
 }
 
-// AddMember adds a user to a team
 func (r *Repository) AddMember(teamID int, userID int, role string) error {
 	query := `INSERT INTO team_members (team_id, user_id, role, created_at) 
 			  VALUES ($1, $2, $3, NOW()) 
@@ -119,7 +112,6 @@ func (r *Repository) AddMember(teamID int, userID int, role string) error {
 	return err
 }
 
-// GetMembers retrieves all members of a team
 func (r *Repository) GetMembers(teamID int) ([]*TeamMember, error) {
 	query := `SELECT id, team_id, user_id, role, created_at 
 			  FROM team_members WHERE team_id = $1 ORDER BY created_at ASC`
@@ -145,7 +137,6 @@ func (r *Repository) GetMembers(teamID int) ([]*TeamMember, error) {
 	return members, nil
 }
 
-// RemoveMember removes a user from a team
 func (r *Repository) RemoveMember(teamID int, userID int) error {
 	query := `DELETE FROM team_members WHERE team_id = $1 AND user_id = $2`
 	result, err := database.DB.Exec(query, teamID, userID)

@@ -1,16 +1,13 @@
 package document
 
-// Service handles business logic for documents
 type Service struct {
 	repo *Repository
 }
 
-// NewService creates a new document service
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
-// CreateDocument creates a new document
 func (s *Service) CreateDocument(req *CreateDocumentRequest) (*Document, error) {
 	doc := &Document{
 		Name:        req.Name,
@@ -36,17 +33,14 @@ func (s *Service) CreateDocument(req *CreateDocumentRequest) (*Document, error) 
 	return doc, nil
 }
 
-// GetDocument retrieves a document by ID
 func (s *Service) GetDocument(id int) (*Document, error) {
 	return s.repo.GetByID(id)
 }
 
-// GetAllDocuments retrieves all documents
 func (s *Service) GetAllDocuments() ([]*Document, error) {
 	return s.repo.GetAll()
 }
 
-// GetDocumentsByOwner retrieves all documents for an owner
 func (s *Service) GetDocumentsByOwner(ownerID int) ([]*Document, error) {
 	return s.repo.GetByOwner(ownerID)
 }
@@ -94,7 +88,6 @@ func (s *Service) UpdateDocument(id int, req *UpdateDocumentRequest) (*Document,
 	return s.repo.GetByID(id)
 }
 
-// DeleteDocument removes a document
 func (s *Service) DeleteDocument(id int) error {
 	return s.repo.Delete(id)
 }

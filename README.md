@@ -2,6 +2,8 @@
 
 A full-stack distributed task management system built with Go microservices backend and Next.js frontend.
 
+![The task view of the web app, with sample data](docs/screenshot.png)
+
 ## Architecture Overview
 
 ```

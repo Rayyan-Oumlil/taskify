@@ -1,9 +1,9 @@
 import { addDays, mondayOf } from "./dates.ts"
 import type { State, Task } from "./types.ts"
 
-export type Range = "week" | "lastWeek" | "month"
+export type Range = "week" | "lastWeek" | "month" | "all"
 
-const isDone = (t: Task) => t.status === "completed"
+const isDone = (t: Pick<Task, "status">) => t.status === "completed"
 
 export function stats(state: State, today: string) {
   const monday = mondayOf(today)
@@ -21,15 +21,17 @@ export function progress(state: State, projectId: number) {
   return { total: tasks.length, done, percent: tasks.length ? Math.round((done / tasks.length) * 100) : 0 }
 }
 
-/** "week" is the next seven days plus anything still open from before. Open tasks come first. */
-export function tasksInRange(state: State, range: Range, today: string): Task[] {
+/** "week" is the next seven days plus anything still open from before. */
+export function isInRange(task: Pick<Task, "due" | "status">, range: Range, today: string): boolean {
   const monday = mondayOf(today)
-  const inRange: Record<Range, (t: Task) => boolean> = {
-    week: (t) => t.due <= addDays(today, 6) && (!isDone(t) || t.due >= monday),
-    lastWeek: (t) => t.due >= addDays(monday, -7) && t.due < monday,
-    month: (t) => t.due.slice(0, 7) === today.slice(0, 7),
+  switch (range) {
+    case "week": return task.due <= addDays(today, 6) && (!isDone(task) || task.due >= monday)
+    case "lastWeek": return task.due >= addDays(monday, -7) && task.due < monday
+    case "month": return task.due.slice(0, 7) === today.slice(0, 7)
+    case "all": return true
   }
-  return state.tasks
-    .filter(inRange[range])
-    .sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.due.localeCompare(b.due))
 }
+
+/** Open tasks first, then by due date. */
+export const sorted = (tasks: readonly Task[]) =>
+  [...tasks].sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.due.localeCompare(b.due))

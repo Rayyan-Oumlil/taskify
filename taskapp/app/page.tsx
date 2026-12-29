@@ -1,3 +1,4 @@
+import Link from "next/link"
 import "./landing.css"
 
 export default function LandingPage() {
@@ -5,11 +6,11 @@ export default function LandingPage() {
     <main className="r">
     <header className="w" style={{display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "20px", paddingBottom: "20px"}}>
     <a href="#top" style={{fontFamily: "inherit", fontWeight: "800", fontSize: "22px"}}>taskify</a>
-    <nav style={{display: "flex", gap: "28px", alignItems: "center", fontWeight: "700"}}><a className="hide" href="#features">Features</a><a className="hide" href="#built">How it's built</a><a className="btn" href="/tasks" style={{background: "#DBEAFE", minHeight: "46px", padding: "0 20px"}}>Open demo</a></nav></header>
+    <nav style={{display: "flex", gap: "28px", alignItems: "center", fontWeight: "700"}}><a className="hide" href="#features">Features</a><a className="hide" href="#built">How it's built</a><Link className="btn" href="/tasks" style={{background: "#DBEAFE", minHeight: "46px", padding: "0 20px"}}>Open demo</Link></nav></header>
     <section className="w" style={{position: "relative", textAlign: "center", paddingTop: "44px"}}>
     <h1 style={{fontSize: "clamp(40px,8.6vw,112px)", lineHeight: "1.14", position: "relative"}}>Watch work<br /><span className="sr-only">move.</span><span className="roll" aria-hidden="true"><span aria-hidden="true">move.</span><span aria-hidden="true">ship.</span><span aria-hidden="true">land.</span><span aria-hidden="true">move.</span></span></h1>
     <p style={{fontSize: "clamp(18px,2vw,22px)", maxWidth: "560px", margin: "30px auto 0", lineHeight: "1.5"}}>Tasks, projects and teammates on one lively board. Go ahead, tick something.</p>
-    <div style={{display: "flex", gap: "16px", justifyContent: "center", flexWrap: "wrap", marginTop: "30px"}}><a className="btn" href="/tasks" style={{background: "#2563EB", color: "#fff"}}>Try the demo</a><a className="btn" href="https://github.com/Rayyan-Oumlil/taskify" style={{background: "#fff"}}>View the code</a></div>
+    <div style={{display: "flex", gap: "16px", justifyContent: "center", flexWrap: "wrap", marginTop: "30px"}}><Link className="btn" href="/tasks" style={{background: "#2563EB", color: "#fff"}}>Try the demo</Link><a className="btn" href="https://github.com/Rayyan-Oumlil/taskify" style={{background: "#fff"}}>View the code</a></div>
     <p style={{fontSize: "14px", margin: "18px 0 0"}}>No sign-up. Sample data.</p>
     <div className="stage" id="demo" style={{textAlign: "left"}}>
     <div className="board">
@@ -34,7 +35,7 @@ export default function LandingPage() {
     </div></section>
     <section className="w" id="built" style={{textAlign: "center", paddingTop: "110px"}}><h2 style={{fontSize: "clamp(30px,4.6vw,58px)", lineHeight: "1.15"}}>Eight services<br />under the hood.</h2><p style={{fontSize: "18px", margin: "20px auto 34px", maxWidth: "520px", lineHeight: "1.55"}}>A gateway and seven Go microservices, each with its own PostgreSQL database. The demo runs on them: every visitor gets a private workspace with sample data.</p>
     <div className="svc"><span style={{background: "#DBEAFE"}}>gateway</span><span style={{background: "#fff", animationDelay: ".2s"}}>tasks</span><span style={{background: "#fff", animationDelay: ".4s"}}>users</span><span style={{background: "#fff", animationDelay: ".6s"}}>projects</span><span style={{background: "#fff", animationDelay: ".8s"}}>teams</span><span style={{background: "#fff", animationDelay: "1s"}}>chats</span><span style={{background: "#fff", animationDelay: "1.2s"}}>documents</span><span style={{background: "#fff", animationDelay: "1.4s"}}>alerts</span></div></section>
-    <footer className="w" style={{paddingTop: "110px", paddingBottom: "56px"}}><div style={{background: "#2563EB", color: "#fff", border: "1px solid #E5E7EB", borderRadius: "40px", boxShadow: "0 16px 40px #2563EB33", textAlign: "center", padding: "64px 20px"}}><h2 style={{fontSize: "clamp(36px,7vw,90px)", lineHeight: "1.1"}}>Your move.</h2><a className="btn" href="/tasks" style={{background: "#DBEAFE", color: "#111827", marginTop: "30px"}}>Open the demo</a></div></footer>
+    <footer className="w" style={{paddingTop: "110px", paddingBottom: "56px"}}><div style={{background: "#2563EB", color: "#fff", border: "1px solid #E5E7EB", borderRadius: "40px", boxShadow: "0 16px 40px #2563EB33", textAlign: "center", padding: "64px 20px"}}><h2 style={{fontSize: "clamp(36px,7vw,90px)", lineHeight: "1.1"}}>Your move.</h2><Link className="btn" href="/tasks" style={{background: "#DBEAFE", color: "#111827", marginTop: "30px"}}>Open the demo</Link></div></footer>
     </main>
   )
 }

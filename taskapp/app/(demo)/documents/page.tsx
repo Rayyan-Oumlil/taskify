@@ -30,7 +30,7 @@ export default function DocumentsPage() {
 
   return (
     <>
-      <PageTitle title="Documents" sub="Manage and organize your project files"
+      <PageTitle title="Documents" sub="The files of every project, in one list"
         action={<button type="button" className="ui-btn" onClick={() => setUploading(true)}>+ Upload</button>} />
 
       <div className="hidden gap-4 md:grid md:grid-cols-3">

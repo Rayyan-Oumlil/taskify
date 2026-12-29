@@ -2,10 +2,12 @@
 
 import { useRouter } from "next/navigation"
 import { useState } from "react"
+import { isSaving } from "@/lib/demo/api"
 import { ME, TEAM } from "@/lib/demo/people"
 import { useStore } from "./store"
 
-export function Search() {
+/** Always shown on a wide screen; on a phone it opens as a second row of the header. */
+export function Search({ open: shown, onDone }: { open: boolean; onDone: () => void }) {
   const { state } = useStore()
   const router = useRouter()
   const [query, setQuery] = useState("")
@@ -13,7 +15,8 @@ export function Search() {
   const match = (text: string) => text.toLowerCase().includes(needle)
   const results = needle
     ? [
-        ...state.tasks.filter((t) => match(t.title)).map((t) => ({ kind: "Task", name: t.title, href: `/tasks?task=${t.id}` })),
+        ...state.tasks.filter((t) => !isSaving(t) && match(t.title)).map((t) => ({ kind: "Task", name: t.title, href: `/tasks?task=${t.id}` })),
+        ...state.projects.filter((p) => match(p.name)).map((p) => ({ kind: "Project", name: p.name, href: `/tasks?project=${p.id}` })),
         ...[ME, ...TEAM].filter((p) => match(p.name)).map((p) => ({ kind: "Person", name: p.name, href: `/people?person=${p.id}` })),
         ...state.docs.filter((d) => match(d.name)).map((d) => ({ kind: "File", name: d.name, href: `/documents?doc=${d.id}` })),
       ].slice(0, 8)
@@ -21,11 +24,12 @@ export function Search() {
 
   const open = (href: string) => {
     setQuery("")
+    onDone()
     router.push(href)
   }
 
   return (
-    <form role="search" className="relative ml-auto hidden w-full max-w-[280px] md:block" onSubmit={(event) => {
+    <form role="search" className={`relative order-last w-full md:order-none md:ml-auto md:block md:max-w-[280px] ${shown ? "" : "hidden"}`} onSubmit={(event) => {
       event.preventDefault()
       if (results[0]) open(results[0].href)
     }}>

@@ -51,11 +51,12 @@ export function Segmented<T extends string>({ label, value, options, onChange }:
   )
 }
 
-export function FilterNote({ text, onClear }: { text: string; onClear: () => void }) {
+export function FilterNote({ text, onClear, children }: { text: string; onClear: () => void; children?: ReactNode }) {
   return (
-    <p className="flex items-center gap-3 text-gray-600">
+    <p className="flex flex-wrap items-center gap-3 text-gray-600">
       {text}
       <button type="button" className="ui-ghost" onClick={onClear}>Show all</button>
+      {children}
     </p>
   )
 }

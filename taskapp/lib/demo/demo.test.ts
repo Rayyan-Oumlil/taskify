@@ -1,8 +1,8 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createClient, optimistic, SESSION_KEY } from "./api.ts"
+import { createClient, isSaving, optimistic, SESSION_KEY } from "./api.ts"
 import { addDays, dueLabel, toISO } from "./dates.ts"
-import { progress, stats, tasksInRange } from "./selectors.ts"
+import { isInRange, progress, stats } from "./selectors.ts"
 import type { State, Status } from "./types.ts"
 
 const now = new Date(2026, 11, 29, 10, 0) // Tuesday
@@ -32,18 +32,34 @@ test("counts, progress and ranges", () => {
   assert.deepEqual(stats(state, today), { todo: 1, doing: 1, doneThisWeek: 1, overdue: 1 })
   assert.deepEqual(progress(state, 1), { total: 3, done: 1, percent: 33 })
   assert.deepEqual(progress(state, 99), { total: 0, done: 0, percent: 0 })
-  assert.ok(tasksInRange(state, "week", today).some((t) => t.id === 2))
+  assert.ok(isInRange(state.tasks[1], "week", today))
+  const later = task(4, 1, "pending", 90)
+  assert.deepEqual((["week", "lastWeek", "month", "all"] as const).filter((range) => isInRange(later, range, today)), ["all"])
 })
 
-test("ticking shows at once without mutating the confirmed state", () => {
-  const done = optimistic(state, { type: "toggleTask", id: 1 }, today)
-  assert.equal(done.tasks[0].status, "completed")
+test("a change shows at once without touching the confirmed state", () => {
+  const done = optimistic(state, { type: "updateTask", id: 1, changes: { status: "completed" } }, today)
+  assert.equal(done.tasks[0].completedAt, today)
   assert.equal(state.tasks[0].status, "pending")
-  assert.equal(optimistic(done, { type: "toggleTask", id: 1 }, today).tasks[0].completedAt, undefined)
+  assert.equal(optimistic(done, { type: "updateTask", id: 1, changes: { status: "pending" } }, today).tasks[0].completedAt, undefined)
+  const renamed = optimistic(done, { type: "updateTask", id: 3, changes: { title: "new" } }, addDays(today, 1))
+  assert.equal(renamed.tasks[2].completedAt, today)
+})
+
+test("rows waiting for the server get distinct temporary ids", () => {
+  const add = { type: "addTask", title: "x", description: "", assigneeId: "me", projectId: 1, due: today } as const
+  const twice = optimistic(optimistic(state, add, today), add, today)
+  assert.deepEqual(twice.tasks.slice(3).map((t) => [t.id, isSaving(t)]), [[-1, true], [-2, true]])
+})
+
+test("deleting a project hides its tasks and files", () => {
+  const after = optimistic(state, { type: "deleteProject", id: 1 }, today)
+  assert.deepEqual([after.projects, after.tasks, after.docs], [[], [], []])
 })
 
 function server(handler: (method: string, path: string, auth: string | undefined) => [number, unknown]) {
   const calls: string[] = []
+  const bodies: unknown[] = []
   const store = new Map<string, string>()
   const client = createClient({
     base: "http://api",
@@ -52,40 +68,59 @@ function server(handler: (method: string, path: string, auth: string | undefined
     fetch: (async (url: string, init: RequestInit) => {
       const path = url.replace("http://api", "")
       calls.push(`${init.method} ${path}`)
+      if (init.body) bodies.push(JSON.parse(init.body as string))
       const [status, body] = handler(init.method!, path, (init.headers as Record<string, string>).Authorization)
       return new Response(JSON.stringify(body), { status })
     }) as typeof fetch,
   })
-  return { client, calls, store }
+  return { client, calls, store, bodies }
 }
 
-const session = (token: string) => ({ token, expiresAt: now.getTime() + 1000 })
+const empty = { tasks: [], notes: [], projects: [], chats: [], documents: [], notifications: [] }
+const session = (token: string, rows = {}) => ({ token, expiresAt: now.getTime() + 1000, state: { ...empty, ...rows } })
 
-test("a first visit opens one session, then maps the server's rows", async () => {
-  const { client, calls, store } = server((method, path) => {
-    if (path === "/session") return [201, session("a")]
-    if (path === "/tasks") return [200, [{ id: 1, title: "t", description: "", status: "completed", assignee: "lg", projectId: 2, due: today, completedOn: today }]]
-    return [200, []]
-  })
+test("a first visit costs one request and maps the server's rows", async () => {
+  const { client, calls, store } = server(() => [201, session("a", {
+    tasks: [{ id: 1, title: "t", description: "", status: "completed", assignee: "lg", projectId: 2, due: today, completedOn: today }],
+  })])
   const loaded = await client.load()
-  assert.equal(calls.filter((c) => c === "POST /session").length, 1)
+  assert.deepEqual(calls, ["POST /session"])
   assert.equal(loaded.tasks[0].assigneeId, "lg")
   assert.equal(loaded.tasks[0].completedAt, today)
-  assert.ok(store.has(SESSION_KEY))
+  assert.ok(!store.get(SESSION_KEY)!.includes("tasks"))
+})
+
+test("coming back costs one request", async () => {
+  const { client, calls, store } = server(() => [200, empty])
+  store.set(SESSION_KEY, JSON.stringify(session("a")))
+  await client.load()
+  assert.deepEqual(calls, ["GET /state"])
+})
+
+test("two loads at once share one new workspace", async () => {
+  const { client, calls } = server(() => [201, session("a")])
+  await Promise.all([client.load(), client.load()])
+  assert.deepEqual(calls, ["POST /session"])
 })
 
 test("an expired session is replaced once", async () => {
-  const { client, calls, store } = server((method, path, auth) => {
-    if (path === "/session") return [201, session("new")]
-    return auth === "Bearer new" ? [200, []] : [401, { error: "invalid or expired session" }]
-  })
+  const { client, calls, store } = server((method, path) =>
+    path === "/session" ? [201, session("new")] : [401, { error: "invalid or expired session" }])
   store.set(SESSION_KEY, JSON.stringify(session("old")))
   await client.load()
-  assert.equal(calls.filter((c) => c === "POST /session").length, 1)
+  assert.deepEqual(calls, ["GET /state", "POST /session"])
+})
+
+test("an edit sends only what changed, under the server's names", async () => {
+  const { client, calls, store, bodies } = server(() => [200, {}])
+  store.set(SESSION_KEY, JSON.stringify(session("a")))
+  await client.perform({ type: "updateTask", id: 1, changes: { assigneeId: "lg", status: "in-progress" } }, state)
+  assert.deepEqual(calls, ["PUT /tasks/1", "POST /notifications"])
+  assert.deepEqual(bodies, [{ assignee: "lg", status: "in-progress", today }, { message: "moved “task 1” to In Progress" }])
 })
 
 test("server errors are reported, never replaced by sample data", async () => {
-  const { client } = server((method, path) => (path === "/session" ? [201, session("a")] : [500, { error: "something went wrong" }]))
+  const { client } = server(() => [500, { error: "something went wrong" }])
   await assert.rejects(client.load(), /something went wrong/)
 })
 

@@ -1,3 +1,4 @@
+import { isSaving } from "@/lib/demo/api"
 import { dueLabel } from "@/lib/demo/dates"
 import type { Status, Task } from "@/lib/demo/types"
 import { useStore } from "./store"
@@ -20,11 +21,12 @@ export function TaskRow({ task, onOpen }: { task: Task; onOpen: () => void }) {
   const { state, dispatch, today } = useStore()
   const project = state.projects.find((p) => p.id === task.projectId)
   const done = task.status === "completed"
+  const saving = isSaving(task)
   return (
-    <li className="ui-row hover:bg-gray-50">
+    <li className={`ui-row hover:bg-gray-50 ${saving ? "opacity-60" : ""}`}>
       <input type="checkbox" className="h-[18px] w-[18px] flex-none accent-blue-600" aria-label={`Done: ${task.title}`}
-        checked={done} onChange={() => dispatch({ type: "toggleTask", id: task.id })} />
-      <button type="button" className="min-w-0 flex-1 text-left" onClick={onOpen}>
+        checked={done} disabled={saving} onChange={() => dispatch({ type: "updateTask", id: task.id, changes: { status: done ? "pending" : "completed" } })} />
+      <button type="button" className="min-w-0 flex-1 text-left" disabled={saving} onClick={onOpen}>
         <span className={`block break-words text-[15px] font-medium ${done ? "text-gray-500 line-through" : ""}`}>{task.title}</span>
         <span className="flex items-center gap-1.5 text-[13px] text-gray-500">
           <span className="h-2 w-2 rounded-full" style={{ background: project?.dot }} />{project?.name}

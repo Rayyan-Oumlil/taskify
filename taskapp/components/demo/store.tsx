@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createClient, optimistic, type Action } from "@/lib/demo/api"
 import { toISO } from "@/lib/demo/dates"
 import type { State } from "@/lib/demo/types"
+import { Skeleton } from "./frame"
 
 interface Store {
   state: State
@@ -19,7 +20,9 @@ const StoreContext = createContext<Store | null>(null)
 const explain = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong.")
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State | null>(null)
+  // What the server last confirmed, and the changes still on their way to it. The screen
+  // shows both together, so a change appears at once and a failed one disappears again.
+  const [{ confirmed, waiting }, setView] = useState<{ confirmed: State | null; waiting: readonly Action[] }>({ confirmed: null, waiting: [] })
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [client] = useState(() => createClient({
@@ -28,32 +31,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     storage: () => window.localStorage,
     now: () => new Date(),
   }))
-  // The last state the server confirmed, and the queue that keeps changes in order.
+  // Changes are sent one after the other, in order.
   const current = useRef<State | null>(null)
   const queue = useRef(Promise.resolve(true))
-
-  const show = (next: State) => {
-    current.current = next
-    setState(next)
-  }
 
   useEffect(() => {
     let stale = false
     client.load().then(
-      (next) => { if (!stale) show(next) },
+      (next) => {
+        if (stale) return
+        current.current = next
+        setView({ confirmed: next, waiting: [] })
+      },
       (reason) => { if (!stale) setError(explain(reason)) },
     )
     return () => { stale = true }
   }, [client, attempt])
 
   const dispatch = (action: Action) => {
-    setState((shown) => shown && optimistic(shown, action, toISO(new Date())))
+    setView((view) => ({ ...view, waiting: [...view.waiting, action] }))
     queue.current = queue.current.then(async () => {
-      if (!current.current) return false
       let saved = true
+      let reload = true
       try {
-        if (!(await client.perform(action, current.current))) return true
-        setError(null)
+        saved = reload = current.current !== null && (await client.perform(action, current.current))
+        if (saved) setError(null)
       } catch (reason) {
         saved = false
         console.error("Taskify: change was not saved", reason)
@@ -61,20 +63,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       // Reload even after a failure, so the screen shows what the server really holds.
       try {
-        show(await client.load())
+        if (reload) current.current = await client.load()
       } catch (reason) {
         saved = false
         console.error("Taskify: demo could not be reloaded", reason)
-        setState(current.current)
         setError(explain(reason))
       }
+      const next = current.current
+      setView((view) => ({ confirmed: next, waiting: view.waiting.filter((other) => other !== action) }))
       return saved
     })
     return queue.current
   }
 
+  const today = toISO(new Date())
+  const state = confirmed && waiting.reduce((shown, action) => optimistic(shown, action, today), confirmed)
+
   if (!state) {
-    if (!error) return <p className="p-6 text-gray-500">Loading the demo…</p>
+    if (!error) return <Skeleton />
     return (
       <div role="alert" className="mx-auto flex max-w-md flex-col items-start gap-4 p-8">
         <h1 className="text-2xl font-bold">The demo didn&apos;t load.</h1>
@@ -85,7 +91,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <StoreContext.Provider value={{ state, dispatch, error, clearError: () => setError(null), today: toISO(new Date()) }}>
+    <StoreContext.Provider value={{ state, dispatch, error, clearError: () => setError(null), today }}>
       {children}
     </StoreContext.Provider>
   )

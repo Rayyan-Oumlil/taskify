@@ -40,17 +40,17 @@ func (g *gateway) createSession(c *gin.Context) {
 		if err != nil {
 			return err
 		}
-		status, response, err := g.send(c, http.MethodPost, service+"/internal/seed", workspace, payload)
+		got, err := g.send(c, http.MethodPost, service+"/internal/seed", workspace, payload)
 		if err != nil {
 			return err
 		}
-		if status != http.StatusOK {
-			return fmt.Errorf("%s answered %d: %s", service, status, response)
+		if got.status != http.StatusOK {
+			return fmt.Errorf("%s answered %d: %s", service, got.status, got.body)
 		}
 		if out == nil {
 			return nil
 		}
-		return json.Unmarshal(response, out)
+		return json.Unmarshal(got.body, out)
 	}
 
 	var projects struct {

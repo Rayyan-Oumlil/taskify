@@ -17,7 +17,9 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api := router.Group("/", demo.Require())
 	api.GET("/documents", h.list)
 	api.POST("/documents", h.create)
+	api.GET("/documents/:id/contents", h.contents)
 	api.DELETE("/documents/:id", h.delete)
+	api.POST("/documents/:id/restore", h.restore)
 	api.DELETE("/internal/projects/:id", h.deleteProject)
 	api.POST("/internal/seed", h.seed)
 }
@@ -52,6 +54,34 @@ func (h *Handler) delete(c *gin.Context) {
 		return
 	}
 	if err := h.service.Delete(demo.Workspace(c), id); err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+// contents never says what kind of file it is, so a browser cannot run an uploaded page.
+func (h *Handler) contents(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		demo.Fail(c, demo.Invalid("invalid id"))
+		return
+	}
+	contents, err := h.service.Contents(demo.Workspace(c), id)
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.Data(http.StatusOK, "application/octet-stream", contents)
+}
+
+func (h *Handler) restore(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		demo.Fail(c, demo.Invalid("invalid id"))
+		return
+	}
+	if err := h.service.Restore(demo.Workspace(c), id); err != nil {
 		demo.Fail(c, err)
 		return
 	}

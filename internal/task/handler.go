@@ -19,6 +19,8 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api.POST("/tasks", h.create)
 	api.PUT("/tasks/:id", h.update)
 	api.DELETE("/tasks/:id", h.delete)
+	api.POST("/tasks/:id/restore", h.restore)
+	api.POST("/tasks/:id/comments", h.comment)
 	api.GET("/notes", h.listNotes)
 	api.POST("/notes", h.createNote)
 	api.PUT("/notes/:id", h.updateNote)
@@ -54,6 +56,21 @@ func (h *Handler) delete(c *gin.Context) {
 	if id, ok := id(c); ok {
 		respond(c, http.StatusOK, gin.H{}, h.service.Delete(demo.Workspace(c), id))
 	}
+}
+
+func (h *Handler) restore(c *gin.Context) {
+	if id, ok := id(c); ok {
+		respond(c, http.StatusOK, gin.H{}, h.service.Restore(demo.Workspace(c), id))
+	}
+}
+
+func (h *Handler) comment(c *gin.Context) {
+	var req CommentRequest
+	id, ok := id(c)
+	if !ok || !bind(c, &req) {
+		return
+	}
+	respond(c, http.StatusCreated, gin.H{}, h.service.Comment(demo.Workspace(c), id, req))
 }
 
 func (h *Handler) listNotes(c *gin.Context) {

@@ -19,6 +19,9 @@ const Header = "X-Workspace-ID"
 // Retention is how long a workspace's rows are kept. It outlives the gateway's session lifetime.
 const Retention = "8 days"
 
+// UndoWindow is how long a deleted row can still be restored.
+const UndoWindow = "10 minutes"
+
 var workspacePattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 
 var (

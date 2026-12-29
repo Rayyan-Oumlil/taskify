@@ -131,6 +131,16 @@ func TestLargeBodiesAreRefused(t *testing.T) {
 	}
 }
 
+func TestOnlyUploadsMayBeLarge(t *testing.T) {
+	r, _ := setup(t)
+	if w := call(r, http.MethodPost, "/documents", valid(), strings.Repeat("x", maxUpload)); w.Code != http.StatusOK {
+		t.Errorf("a file of the largest size: %d", w.Code)
+	}
+	if w := call(r, http.MethodPost, "/documents", valid(), strings.Repeat("x", maxUpload+1)); w.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("a larger one: %d", w.Code)
+	}
+}
+
 func TestSessionIsRateLimited(t *testing.T) {
 	r, _ := setup(t)
 	body := `{"today":"` + time.Now().Format("2006-01-02") + `"}`

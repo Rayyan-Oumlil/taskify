@@ -2,7 +2,13 @@ package document
 
 import "taskapp/pkg/demo"
 
-const maxDocuments = 100
+const (
+	maxDocuments = 100
+	// MaxFile is the largest file a visitor can upload.
+	MaxFile      = 3 << 20
+	maxWorkspace = 15 << 20
+	maxTotal     = 1 << 30
+)
 
 type Service struct{ repo *Repository }
 
@@ -21,6 +27,15 @@ func (s *Service) Create(workspace string, d Document) (Document, error) {
 	if _, err = demo.Date("added", d.Added); err != nil {
 		return Document{}, err
 	}
+	if d.Contents != nil {
+		if len(d.Contents) > MaxFile {
+			return Document{}, demo.Invalid("file is larger than 3 MB")
+		}
+		d.Size = int64(len(d.Contents))
+		if err := s.roomFor(workspace, d.Size); err != nil {
+			return Document{}, err
+		}
+	}
 	existing, err := s.repo.List(workspace)
 	if err != nil {
 		return Document{}, err
@@ -32,34 +47,27 @@ func (s *Service) Create(workspace string, d Document) (Document, error) {
 	return s.repo.Create(workspace, d)
 }
 
+func (s *Service) roomFor(workspace string, size int64) error {
+	if err := s.repo.Purge(workspace); err != nil {
+		return err
+	}
+	own, total, err := s.repo.Used(workspace)
+	if err == nil && (own+size > maxWorkspace || total+size > maxTotal) {
+		return demo.ErrLimit
+	}
+	return err
+}
+
+func (s *Service) Contents(workspace string, id int) ([]byte, error) {
+	return s.repo.Contents(workspace, id)
+}
+
 func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
+
+// Restore brings back a file deleted a moment ago.
+func (s *Service) Restore(workspace string, id int) error { return s.repo.Restore(workspace, id) }
 
 // DeleteProject removes every document of a project.
 func (s *Service) DeleteProject(workspace string, projectID int) error {
 	return s.repo.DeleteProject(workspace, projectID)
-}
-
-// Seed adds the sample files. Project ids: event planning, breakfast plan, website redesign.
-func (s *Service) Seed(workspace string, req demo.SeedRequest) error {
-	today, err := demo.Date("today", req.Today)
-	if err != nil {
-		return err
-	}
-	if len(req.Projects) != 3 {
-		return demo.Invalid("expected three projects")
-	}
-	if err := s.repo.DeleteExpired(); err != nil {
-		return err
-	}
-	event, website := req.Projects[0], req.Projects[2]
-	for _, d := range []Document{
-		{Name: "Q1 Report.pdf", Owner: "ar", Size: 2_048_000, ProjectID: event, Added: req.Today},
-		{Name: "Design Guidelines.fig", Owner: "os", Size: 5_120_000, ProjectID: website, Added: demo.Day(today, -1)},
-		{Name: "API Documentation.md", Owner: "mb", Size: 512_000, ProjectID: website, Added: demo.Day(today, -8)},
-	} {
-		if _, err := s.repo.Create(workspace, d); err != nil {
-			return err
-		}
-	}
-	return nil
 }

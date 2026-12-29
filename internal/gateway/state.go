@@ -30,11 +30,11 @@ func (g *gateway) readState(c *gin.Context, workspace string) (map[string]json.R
 	answers := make(chan answer, len(parts))
 	for _, part := range parts {
 		go func(name, url string) {
-			status, body, err := g.send(c, http.MethodGet, url, workspace, nil)
-			if err == nil && status != http.StatusOK {
-				err = fmt.Errorf("answered %d: %s", status, body)
+			got, err := g.send(c, http.MethodGet, url, workspace, nil)
+			if err == nil && got.status != http.StatusOK {
+				err = fmt.Errorf("answered %d: %s", got.status, got.body)
 			}
-			answers <- answer{name, body, err}
+			answers <- answer{name, got.body, err}
 		}(part.name, part.url)
 	}
 	state := make(map[string]json.RawMessage, len(parts))
@@ -73,14 +73,14 @@ func (g *gateway) deleteProject(c *gin.Context) {
 		fmt.Sprintf("%s/internal/projects/%d", g.cfg.DocumentServiceURL, id),
 		fmt.Sprintf("%s/projects/%d", g.cfg.ProjectServiceURL, id),
 	} {
-		status, body, err := g.send(c, http.MethodDelete, url, workspaceOf(c), nil)
+		got, err := g.send(c, http.MethodDelete, url, workspaceOf(c), nil)
 		if err != nil {
 			log.Printf("delete project: %v", err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "failed to reach service"})
 			return
 		}
-		if status != http.StatusOK {
-			c.Data(status, "application/json; charset=utf-8", body)
+		if got.status != http.StatusOK {
+			c.Data(got.status, got.contentType, got.body)
 			return
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"taskapp/internal/document"
 	"taskapp/pkg/config"
 	"taskapp/pkg/demo"
 
@@ -14,6 +15,9 @@ import (
 )
 
 const maxBody = 32 << 10
+
+// maxUpload fits the largest file the document service accepts, once in base64, and its details.
+const maxUpload = document.MaxFile*4/3 + maxBody
 
 type gateway struct {
 	cfg      *config.Config
@@ -49,11 +53,13 @@ func SetupRouter(cfg *config.Config, secret []byte) (*gin.Engine, error) {
 	api := router.Group("/", g.authenticate)
 	api.GET("/state", g.getState)
 	api.DELETE("/projects/:id", g.deleteProject)
-	forward := func(method, path, service string) { api.Handle(method, path, g.proxy(service)) }
+	forward := func(method, path, service string) { api.Handle(method, path, g.proxy(service, maxBody)) }
 	forward(http.MethodGet, "/tasks", cfg.TaskServiceURL)
 	forward(http.MethodPost, "/tasks", cfg.TaskServiceURL)
 	forward(http.MethodPut, "/tasks/:id", cfg.TaskServiceURL)
 	forward(http.MethodDelete, "/tasks/:id", cfg.TaskServiceURL)
+	forward(http.MethodPost, "/tasks/:id/restore", cfg.TaskServiceURL)
+	forward(http.MethodPost, "/tasks/:id/comments", cfg.TaskServiceURL)
 	forward(http.MethodGet, "/notes", cfg.TaskServiceURL)
 	forward(http.MethodPost, "/notes", cfg.TaskServiceURL)
 	forward(http.MethodPut, "/notes/:id", cfg.TaskServiceURL)
@@ -66,7 +72,9 @@ func SetupRouter(cfg *config.Config, secret []byte) (*gin.Engine, error) {
 	forward(http.MethodPut, "/chats/:id/read", cfg.ChatServiceURL)
 	forward(http.MethodPost, "/chats/:id/messages", cfg.ChatServiceURL)
 	forward(http.MethodGet, "/documents", cfg.DocumentServiceURL)
-	forward(http.MethodPost, "/documents", cfg.DocumentServiceURL)
+	api.POST("/documents", g.proxy(cfg.DocumentServiceURL, maxUpload))
+	forward(http.MethodGet, "/documents/:id/contents", cfg.DocumentServiceURL)
+	forward(http.MethodPost, "/documents/:id/restore", cfg.DocumentServiceURL)
 	forward(http.MethodDelete, "/documents/:id", cfg.DocumentServiceURL)
 	forward(http.MethodGet, "/notifications", cfg.NotificationServiceURL)
 	forward(http.MethodPost, "/notifications", cfg.NotificationServiceURL)
@@ -83,6 +91,7 @@ func cors(c *gin.Context) {
 	c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 	// Lets the browser skip the extra permission request before every call.
 	c.Header("Access-Control-Max-Age", "7200")
+	c.Header("X-Content-Type-Options", "nosniff")
 	if c.Request.Method == http.MethodOptions {
 		c.AbortWithStatus(http.StatusNoContent)
 		return

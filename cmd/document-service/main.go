@@ -37,6 +37,8 @@ func main() {
 		ALTER TABLE documents ADD COLUMN IF NOT EXISTS owner VARCHAR(16) NOT NULL DEFAULT '';
 		ALTER TABLE documents ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;
 		ALTER TABLE documents ADD COLUMN IF NOT EXISTS added_on DATE;
+		ALTER TABLE documents ADD COLUMN IF NOT EXISTS contents BYTEA;
+		ALTER TABLE documents ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMP;
 		CREATE INDEX IF NOT EXISTS documents_workspace ON documents (workspace);
 	`
 	if err := database.Migrate(migrations); err != nil {

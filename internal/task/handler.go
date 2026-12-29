@@ -4,108 +4,108 @@ import (
 	"net/http"
 	"strconv"
 
+	"taskapp/pkg/demo"
+
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct {
-	service *Service
-}
+type Handler struct{ service *Service }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
-}
-
-func (h *Handler) CreateTask(c *gin.Context) {
-	var req CreateTaskRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	task, err := h.service.CreateTask(&req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusCreated, task)
-}
-
-func (h *Handler) GetTask(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid task ID"})
-		return
-	}
-
-	task, err := h.service.GetTask(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, task)
-}
-
-func (h *Handler) GetAllTasks(c *gin.Context) {
-	tasks, err := h.service.GetAllTasks()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, tasks)
-}
-
-func (h *Handler) UpdateTask(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid task ID"})
-		return
-	}
-
-	var req UpdateTaskRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	task, err := h.service.UpdateTask(id, &req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, task)
-}
-
-func (h *Handler) DeleteTask(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid task ID"})
-		return
-	}
-
-	err = h.service.DeleteTask(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "task deleted successfully"})
-}
+func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
 func (h *Handler) SetupRoutes(router *gin.Engine) {
-	api := router.Group("/tasks")
-	{
-		api.GET("", h.GetAllTasks)
-		api.GET("/:id", h.GetTask)
-		api.POST("", h.CreateTask)
-		api.PUT("/:id", h.UpdateTask)
-		api.DELETE("/:id", h.DeleteTask)
+	api := router.Group("/", demo.Require())
+	api.GET("/tasks", h.list)
+	api.POST("/tasks", h.create)
+	api.PUT("/tasks/:id", h.update)
+	api.DELETE("/tasks/:id", h.delete)
+	api.GET("/notes", h.listNotes)
+	api.POST("/notes", h.createNote)
+	api.PUT("/notes/:id", h.updateNote)
+	api.POST("/internal/seed", h.seed)
+}
+
+func (h *Handler) list(c *gin.Context) {
+	tasks, err := h.service.List(demo.Workspace(c))
+	respond(c, http.StatusOK, tasks, err)
+}
+
+func (h *Handler) create(c *gin.Context) {
+	var req Task
+	if !bind(c, &req) {
+		return
+	}
+	t, err := h.service.Create(demo.Workspace(c), req)
+	respond(c, http.StatusCreated, t, err)
+}
+
+func (h *Handler) update(c *gin.Context) {
+	var req UpdateTaskRequest
+	id, ok := id(c)
+	if !ok || !bind(c, &req) {
+		return
+	}
+	respond(c, http.StatusOK, gin.H{}, h.service.Update(demo.Workspace(c), id, req))
+}
+
+func (h *Handler) delete(c *gin.Context) {
+	if id, ok := id(c); ok {
+		respond(c, http.StatusOK, gin.H{}, h.service.Delete(demo.Workspace(c), id))
 	}
 }
 
+func (h *Handler) listNotes(c *gin.Context) {
+	notes, err := h.service.Notes(demo.Workspace(c))
+	respond(c, http.StatusOK, notes, err)
+}
+
+func (h *Handler) createNote(c *gin.Context) {
+	var req Note
+	if !bind(c, &req) {
+		return
+	}
+	n, err := h.service.CreateNote(demo.Workspace(c), req)
+	respond(c, http.StatusCreated, n, err)
+}
+
+func (h *Handler) updateNote(c *gin.Context) {
+	var req UpdateNoteRequest
+	id, ok := id(c)
+	if !ok || !bind(c, &req) {
+		return
+	}
+	respond(c, http.StatusOK, gin.H{}, h.service.SetNoteDone(demo.Workspace(c), id, req.Done))
+}
+
+func (h *Handler) seed(c *gin.Context) {
+	var req demo.SeedRequest
+	if !bind(c, &req) {
+		return
+	}
+	respond(c, http.StatusOK, gin.H{}, h.service.Seed(demo.Workspace(c), req))
+}
+
+func bind(c *gin.Context, out any) bool {
+	if err := c.ShouldBindJSON(out); err != nil {
+		demo.Fail(c, demo.Invalid("invalid request body"))
+		return false
+	}
+	return true
+}
+
+func id(c *gin.Context) (int, bool) {
+	n, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		demo.Fail(c, demo.Invalid("invalid id"))
+		return 0, false
+	}
+	return n, true
+}
+
+func respond(c *gin.Context, status int, body any, err error) {
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(status, body)
+}

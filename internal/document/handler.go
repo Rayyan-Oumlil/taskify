@@ -4,126 +4,68 @@ import (
 	"net/http"
 	"strconv"
 
+	"taskapp/pkg/demo"
+
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct {
-	service *Service
-}
+type Handler struct{ service *Service }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
-}
-
-func (h *Handler) CreateDocument(c *gin.Context) {
-	var req CreateDocumentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	doc, err := h.service.CreateDocument(&req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusCreated, doc)
-}
-
-func (h *Handler) GetDocument(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid document ID"})
-		return
-	}
-
-	doc, err := h.service.GetDocument(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, doc)
-}
-
-func (h *Handler) GetAllDocuments(c *gin.Context) {
-	docs, err := h.service.GetAllDocuments()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, docs)
-}
-
-func (h *Handler) GetDocumentsByOwner(c *gin.Context) {
-	ownerIDStr := c.Param("ownerId")
-	ownerID, err := strconv.Atoi(ownerIDStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid owner ID"})
-		return
-	}
-
-	docs, err := h.service.GetDocumentsByOwner(ownerID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, docs)
-}
-
-func (h *Handler) UpdateDocument(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid document ID"})
-		return
-	}
-
-	var req UpdateDocumentRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	doc, err := h.service.UpdateDocument(id, &req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, doc)
-}
-
-func (h *Handler) DeleteDocument(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid document ID"})
-		return
-	}
-
-	err = h.service.DeleteDocument(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "document deleted successfully"})
-}
+func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
 func (h *Handler) SetupRoutes(router *gin.Engine) {
-	api := router.Group("/documents")
-	{
-		api.GET("", h.GetAllDocuments)
-		api.GET("/:id", h.GetDocument)
-		api.GET("/owner/:ownerId", h.GetDocumentsByOwner)
-		api.POST("", h.CreateDocument)
-		api.PUT("/:id", h.UpdateDocument)
-		api.DELETE("/:id", h.DeleteDocument)
-	}
+	api := router.Group("/", demo.Require())
+	api.GET("/documents", h.list)
+	api.POST("/documents", h.create)
+	api.DELETE("/documents/:id", h.delete)
+	api.POST("/internal/seed", h.seed)
 }
 
+func (h *Handler) list(c *gin.Context) {
+	docs, err := h.service.List(demo.Workspace(c))
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, docs)
+}
+
+func (h *Handler) create(c *gin.Context) {
+	var req Document
+	if err := c.ShouldBindJSON(&req); err != nil {
+		demo.Fail(c, demo.Invalid("invalid request body"))
+		return
+	}
+	d, err := h.service.Create(demo.Workspace(c), req)
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, d)
+}
+
+func (h *Handler) delete(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		demo.Fail(c, demo.Invalid("invalid id"))
+		return
+	}
+	if err := h.service.Delete(demo.Workspace(c), id); err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+func (h *Handler) seed(c *gin.Context) {
+	var req demo.SeedRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		demo.Fail(c, demo.Invalid("invalid request body"))
+		return
+	}
+	if err := h.service.Seed(demo.Workspace(c), req); err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}

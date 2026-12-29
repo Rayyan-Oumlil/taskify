@@ -1,57 +1,55 @@
 package project
 
-type Service struct {
-	repo *Repository
-}
+import (
+	"regexp"
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
-}
+	"taskapp/pkg/demo"
+)
 
-func (s *Service) CreateProject(req *CreateProjectRequest) (*Project, error) {
-	project := &Project{
-		Name:   req.Name,
-		Color:  req.Color,
-		UserID: req.UserID,
+const maxProjects = 30
+
+var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
+type Service struct{ repo *Repository }
+
+func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+func (s *Service) List(workspace string) ([]Project, error) { return s.repo.List(workspace) }
+
+func (s *Service) Create(workspace string, p Project) (Project, error) {
+	var err error
+	if p.Name, err = demo.Text("name", p.Name, 60, true); err != nil {
+		return Project{}, err
 	}
-
-	err := s.repo.Create(project)
+	if !colorPattern.MatchString(p.Color) {
+		return Project{}, demo.Invalid("color must look like #60A5FA")
+	}
+	existing, err := s.repo.List(workspace)
 	if err != nil {
+		return Project{}, err
+	}
+	if len(existing) >= maxProjects {
+		return Project{}, demo.ErrLimit
+	}
+	return s.repo.Create(workspace, p)
+}
+
+// Seed creates the sample projects and returns their ids, in a fixed order.
+func (s *Service) Seed(workspace string) ([]int, error) {
+	if err := s.repo.DeleteExpired(); err != nil {
 		return nil, err
 	}
-
-	return project, nil
-}
-
-func (s *Service) GetProject(id int) (*Project, error) {
-	return s.repo.GetByID(id)
-}
-
-func (s *Service) GetAllProjects() ([]*Project, error) {
-	return s.repo.GetAll()
-}
-
-func (s *Service) GetProjectsByUser(userID int) ([]*Project, error) {
-	return s.repo.GetByUserID(userID)
-}
-
-// UpdateProject updates an existing project
-func (s *Service) UpdateProject(id int, req *UpdateProjectRequest) (*Project, error) {
-	project := &Project{
-		Name:  req.Name,
-		Color: req.Color,
+	var ids []int
+	for _, p := range []Project{
+		{Name: "Event Planning", Color: "#F472B6"},
+		{Name: "Breakfast Plan", Color: "#4ADE80"},
+		{Name: "Website Redesign", Color: "#60A5FA"},
+	} {
+		created, err := s.repo.Create(workspace, p)
+		if err != nil {
+			return nil, err
+		}
+		ids = append(ids, created.ID)
 	}
-
-	err := s.repo.Update(id, project)
-	if err != nil {
-		return nil, err
-	}
-
-	// Fetch updated project
-	return s.repo.GetByID(id)
+	return ids, nil
 }
-
-func (s *Service) DeleteProject(id int) error {
-	return s.repo.Delete(id)
-}
-

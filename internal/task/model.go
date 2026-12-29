@@ -1,29 +1,32 @@
 package task
 
-import "time"
-
-// Task represents a task in the system
+// Task is a piece of work in a visitor's workspace.
 type Task struct {
-	ID          int       `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	UserID      int       `json:"user_id"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
-
-// CreateTaskRequest represents the request to create a task
-type CreateTaskRequest struct {
+	ID          int    `json:"id"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
-	UserID      int    `json:"user_id"`
+	Status      string `json:"status"` // pending, in-progress, completed
+	Assignee    string `json:"assignee"`
+	ProjectID   int    `json:"projectId"`
+	Due         string `json:"due"`                   // yyyy-mm-dd
+	CompletedOn string `json:"completedOn,omitempty"` // yyyy-mm-dd
 }
 
-// UpdateTaskRequest represents the request to update a task
+// Note is a short reminder shown next to the task list.
+type Note struct {
+	ID    int    `json:"id"`
+	Title string `json:"title"`
+	Body  string `json:"body"`
+	Done  bool   `json:"done"`
+}
+
+// UpdateTaskRequest changes a task's status. Today is the visitor's date.
 type UpdateTaskRequest struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Status      string `json:"status"`
+	Status string `json:"status"`
+	Today  string `json:"today"`
 }
 
+// UpdateNoteRequest ticks or unticks a note.
+type UpdateNoteRequest struct {
+	Done bool `json:"done"`
+}

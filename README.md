@@ -13,41 +13,24 @@ A full-stack distributed task management system built with Go microservices back
 ## Architecture Overview
 
 ```
-┌─────────────┐
-│   Client    │
-└──────┬──────┘
-       │
-       ▼
-┌─────────────────┐
-│   API Gateway   │ (Port 8080)
-└────────┬─────────┘
-         │
-    ┌────┴────┬──────────────┐
-    │         │              │
-    ▼         ▼              ▼
-┌────────┐ ┌────────┐ ┌──────────────┐
-│  Task  │ │  User  │ │ Notification │
-│Service │ │Service │ │   Service   │
-│ :8081  │ │ :8082  │ │    :8083     │
-└───┬────┘ └───┬────┘ └──────┬───────┘
-    │          │             │
-    ▼          ▼             ▼
-┌────────┐ ┌────────┐ ┌──────────────┐
-│Task DB│ │User DB │ │Notification  │
-│ :5433  │ │ :5434  │ │    DB :5435  │
-└────────┘ └────────┘ └──────────────┘
+Browser (Next.js on Vercel)
+   │  Bearer token for a private demo workspace
+   ▼
+API Gateway :8080          the only service reachable from outside
+   ├── Task service          tasks and notes   → task-db
+   ├── Project service       projects          → project-db
+   ├── Chat service          chats, messages   → chat-db
+   ├── Document service      file metadata     → document-db
+   └── Notification service  activity feed     → notification-db
 ```
 
-### Microservices
+The user and team services (`cmd/user-service`, `cmd/team-service`) are in the repo but the gateway does not expose them: the demo has no accounts.
 
-- **API Gateway** (`cmd/api-gateway/`) - Port 8080
-- **Task Service** (`cmd/task-service/`) - Port 8081
-- **User Service** (`cmd/user-service/`) - Port 8082
-- **Notification Service** (`cmd/notification-service/`) - Port 8083
-- **Project Service** (`cmd/project-service/`) - Port 8084
-- **Team Service** (`cmd/team-service/`) - Port 8085
-- **Document Service** (`cmd/document-service/`) - Port 8086
-- **Chat Service** (`cmd/chat-service/`) - Port 8087
+### Demo workspaces
+
+- `POST /session` creates a workspace, has each service fill it with sample data and returns a token signed with `DEMO_TOKEN_SECRET`, valid for 7 days.
+- Every other route needs that token. The gateway turns it into an `X-Workspace-ID` header, drops whatever the client sent, and every query filters on it.
+- Data older than 8 days is deleted. Each workspace has row limits, and new sessions are rate limited.
 
 ## Technology Stack
 
@@ -80,31 +63,21 @@ TaskAPP/
 
 ### Using Docker Compose
 
-1. **Start all services:**
+1. **Copy `env.example` to `.env`** and set `DEMO_TOKEN_SECRET`.
+
+2. **Start all services:**
    ```bash
    docker-compose up --build
    ```
 
-2. **Verify services:**
+3. **Verify services:**
    ```bash
    docker-compose ps
    ```
 
-3. **Check logs:**
+4. **Check logs:**
    ```bash
    docker-compose logs -f [service-name]
-   ```
-
-### Running Locally
-
-1. **Set environment variables** (see `env.example`)
-
-2. **Run services:**
-   ```bash
-   go run cmd/task-service/main.go
-   go run cmd/user-service/main.go
-   go run cmd/notification-service/main.go
-   go run cmd/api-gateway/main.go
    ```
 
 ### Running Frontend
@@ -120,73 +93,24 @@ TaskAPP/
    npm run dev
    ```
 
-The web app is a self-contained demo: it runs on sample data kept in the browser and does not call the API. Run its tests with `npm test` (Node 22.6 or newer).
+The web app needs `NEXT_PUBLIC_API_URL` (locally `http://localhost:8080`). Without a reachable API it shows an error; it never falls back to made-up data. Run its tests with `npm test` (Node 22.6 or newer).
 
-## API Documentation
+## API
 
-All requests go through the API Gateway at `http://localhost:8080`.
+Everything goes through the gateway. All routes but the first two need `Authorization: Bearer <token>`.
 
-### User Service
+| Route | Purpose |
+| --- | --- |
+| `GET /health` | Health check |
+| `POST /session` `{"today":"2026-12-29"}` | New demo workspace and token |
+| `GET POST /tasks`, `PUT DELETE /tasks/:id` | Tasks, with assignee, project and due date |
+| `GET POST /notes`, `PUT /notes/:id` | Notes |
+| `GET POST /projects` | Projects |
+| `GET POST /chats`, `POST /chats/:id/messages`, `PUT /chats/:id/read` | Chats |
+| `GET POST /documents`, `DELETE /documents/:id` | File metadata, never contents |
+| `GET POST /notifications` | Activity feed |
 
-- `POST /users/register` - Register new user
-- `POST /users/login` - User login
-- `GET /users` - Get all users
-- `GET /users/:id` - Get user by ID
-
-### Task Service
-
-- `GET /tasks` - Get all tasks
-- `GET /tasks/:id` - Get task by ID
-- `POST /tasks` - Create task
-- `PUT /tasks/:id` - Update task
-- `DELETE /tasks/:id` - Delete task
-
-### Notification Service
-
-- `POST /notifications` - Create notification
-- `GET /notifications/:userId` - Get notifications by user
-
-### Health Check
-
-- `GET /health` - Service health status
-
-## Database Schema
-
-**Tasks:**
-```sql
-CREATE TABLE tasks (
-    id SERIAL PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    description TEXT,
-    status VARCHAR(50) NOT NULL DEFAULT 'pending',
-    user_id INTEGER NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-```
-
-**Users:**
-```sql
-CREATE TABLE users (
-    id SERIAL PRIMARY KEY,
-    username VARCHAR(100) NOT NULL UNIQUE,
-    email VARCHAR(255) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-```
-
-**Notifications:**
-```sql
-CREATE TABLE notifications (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    message TEXT NOT NULL,
-    task_id INTEGER,
-    read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMP NOT NULL DEFAULT NOW()
-);
-```
+Tables are created and upgraded by each service when it starts (see `cmd/*/main.go`).
 
 ## Development
 
@@ -201,6 +125,8 @@ go build -o bin/api-gateway ./cmd/api-gateway
 **Run tests:**
 ```bash
 go test ./...
+# or, without Go installed:
+docker compose -f docker-compose.test.yml run --rm test
 ```
 
 **Stop services:**

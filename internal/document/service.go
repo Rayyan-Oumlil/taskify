@@ -1,94 +1,60 @@
 package document
 
-type Service struct {
-	repo *Repository
-}
+import "taskapp/pkg/demo"
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
-}
+const maxDocuments = 100
 
-func (s *Service) CreateDocument(req *CreateDocumentRequest) (*Document, error) {
-	doc := &Document{
-		Name:        req.Name,
-		Type:        req.Type,
-		Size:        req.Size,
-		OwnerID:     req.OwnerID,
-		Folder:      req.Folder,
-		Tags:        req.Tags,
-		IsStarred:   false,
-		Thumbnail:   req.Thumbnail,
-		Description: req.Description,
+type Service struct{ repo *Repository }
+
+func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+func (s *Service) List(workspace string) ([]Document, error) { return s.repo.List(workspace) }
+
+func (s *Service) Create(workspace string, d Document) (Document, error) {
+	var err error
+	if d.Name, err = demo.Text("name", d.Name, 200, true); err != nil {
+		return Document{}, err
 	}
-
-	if doc.Tags == nil {
-		doc.Tags = []string{}
+	if d.Size < 0 || d.ProjectID < 1 {
+		return Document{}, demo.Invalid("size and project are required")
 	}
-
-	err := s.repo.Create(doc)
+	if _, err = demo.Date("added", d.Added); err != nil {
+		return Document{}, err
+	}
+	existing, err := s.repo.List(workspace)
 	if err != nil {
-		return nil, err
+		return Document{}, err
 	}
-
-	return doc, nil
+	if len(existing) >= maxDocuments {
+		return Document{}, demo.ErrLimit
+	}
+	d.Owner = "me"
+	return s.repo.Create(workspace, d)
 }
 
-func (s *Service) GetDocument(id int) (*Document, error) {
-	return s.repo.GetByID(id)
-}
+func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
 
-func (s *Service) GetAllDocuments() ([]*Document, error) {
-	return s.repo.GetAll()
-}
-
-func (s *Service) GetDocumentsByOwner(ownerID int) ([]*Document, error) {
-	return s.repo.GetByOwner(ownerID)
-}
-
-// UpdateDocument updates an existing document
-func (s *Service) UpdateDocument(id int, req *UpdateDocumentRequest) (*Document, error) {
-	// Get existing document first
-	existingDoc, err := s.repo.GetByID(id)
+// Seed adds the sample files. Project ids: event planning, breakfast plan, website redesign.
+func (s *Service) Seed(workspace string, req demo.SeedRequest) error {
+	today, err := demo.Date("today", req.Today)
 	if err != nil {
-		return nil, err
+		return err
 	}
-
-	// Update only provided fields
-	doc := &Document{
-		Name:        existingDoc.Name,
-		Folder:      existingDoc.Folder,
-		Tags:        existingDoc.Tags,
-		IsStarred:   existingDoc.IsStarred,
-		Description: existingDoc.Description,
+	if len(req.Projects) != 3 {
+		return demo.Invalid("expected three projects")
 	}
-
-	// Update fields if provided
-	if req.Name != nil {
-		doc.Name = *req.Name
+	if err := s.repo.DeleteExpired(); err != nil {
+		return err
 	}
-	if req.Folder != nil {
-		doc.Folder = req.Folder
+	event, website := req.Projects[0], req.Projects[2]
+	for _, d := range []Document{
+		{Name: "Q1 Report.pdf", Owner: "ar", Size: 2_048_000, ProjectID: event, Added: req.Today},
+		{Name: "Design Guidelines.fig", Owner: "os", Size: 5_120_000, ProjectID: website, Added: demo.Day(today, -1)},
+		{Name: "API Documentation.md", Owner: "mb", Size: 512_000, ProjectID: website, Added: demo.Day(today, -8)},
+	} {
+		if _, err := s.repo.Create(workspace, d); err != nil {
+			return err
+		}
 	}
-	if req.Tags != nil {
-		doc.Tags = req.Tags
-	}
-	if req.IsStarred != nil {
-		doc.IsStarred = *req.IsStarred
-	}
-	if req.Description != nil {
-		doc.Description = req.Description
-	}
-
-	err = s.repo.Update(id, doc)
-	if err != nil {
-		return nil, err
-	}
-
-	// Fetch updated document
-	return s.repo.GetByID(id)
+	return nil
 }
-
-func (s *Service) DeleteDocument(id int) error {
-	return s.repo.Delete(id)
-}
-

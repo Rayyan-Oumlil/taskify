@@ -1,0 +1,8 @@
+# Runs the Go tests without a local Go install: docker compose -f docker-compose.test.yml run --rm test
+services:
+  test:
+    image: golang:1.21-alpine
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    command: sh -c "cp -r /app /tmp/src && cd /tmp/src && go mod tidy && gofmt -l . && go vet ./... && go test ./..."

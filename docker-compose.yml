@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: taskdb
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - task-db-data:/var/lib/postgresql/data
     networks:
@@ -28,7 +28,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: userdb
     ports:
-      - "5434:5432"
+      - "127.0.0.1:5434:5432"
     volumes:
       - user-db-data:/var/lib/postgresql/data
     networks:
@@ -48,7 +48,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: notificationdb
     ports:
-      - "5435:5432"
+      - "127.0.0.1:5435:5432"
     volumes:
       - notification-db-data:/var/lib/postgresql/data
     networks:
@@ -68,7 +68,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: projectdb
     ports:
-      - "5436:5432"
+      - "127.0.0.1:5436:5432"
     volumes:
       - project-db-data:/var/lib/postgresql/data
     networks:
@@ -88,7 +88,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: teamdb
     ports:
-      - "5437:5432"
+      - "127.0.0.1:5437:5432"
     volumes:
       - team-db-data:/var/lib/postgresql/data
     networks:
@@ -108,7 +108,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: documentdb
     ports:
-      - "5438:5432"
+      - "127.0.0.1:5438:5432"
     volumes:
       - document-db-data:/var/lib/postgresql/data
     networks:
@@ -128,7 +128,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: chatdb
     ports:
-      - "5439:5432"
+      - "127.0.0.1:5439:5432"
     volumes:
       - chat-db-data:/var/lib/postgresql/data
     networks:
@@ -152,8 +152,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: taskdb
-    ports:
-      - "8081:8081"
     depends_on:
       task-db:
         condition: service_healthy
@@ -174,8 +172,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: userdb
-    ports:
-      - "8082:8082"
     depends_on:
       user-db:
         condition: service_healthy
@@ -196,8 +192,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: notificationdb
-    ports:
-      - "8083:8083"
     depends_on:
       notification-db:
         condition: service_healthy
@@ -218,8 +212,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: projectdb
-    ports:
-      - "8084:8084"
     depends_on:
       project-db:
         condition: service_healthy
@@ -240,8 +232,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: teamdb
-    ports:
-      - "8085:8085"
     depends_on:
       team-db:
         condition: service_healthy
@@ -262,8 +252,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: documentdb
-    ports:
-      - "8086:8086"
     depends_on:
       document-db:
         condition: service_healthy
@@ -284,8 +272,6 @@ services:
       DB_USER: ${POSTGRES_USER:-postgres}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       DB_NAME: chatdb
-    ports:
-      - "8087:8087"
     depends_on:
       chat-db:
         condition: service_healthy
@@ -301,6 +287,7 @@ services:
     container_name: api-gateway
     environment:
       PORT: "8080"
+      DEMO_TOKEN_SECRET: ${DEMO_TOKEN_SECRET:?set DEMO_TOKEN_SECRET in .env}
       TASK_SERVICE_URL: http://task-service:8081
       USER_SERVICE_URL: http://user-service:8082
       NOTIFICATION_SERVICE_URL: http://notification-service:8083

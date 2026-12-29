@@ -1,34 +1,41 @@
 package notification
 
-type Service struct {
-	repo *Repository
-}
+import (
+	"time"
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
-}
+	"taskapp/pkg/demo"
+)
 
-func (s *Service) CreateNotification(req *CreateNotificationRequest) (*Notification, error) {
-	notification := &Notification{
-		UserID:  req.UserID,
-		Message: req.Message,
-		TaskID:  req.TaskID,
-		Read:    false,
-	}
+type Service struct{ repo *Repository }
 
-	err := s.repo.Create(notification)
+func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+func (s *Service) List(workspace string) ([]Notification, error) { return s.repo.List(workspace) }
+
+func (s *Service) Create(workspace, message string) (Notification, error) {
+	message, err := demo.Text("message", message, 300, true)
 	if err != nil {
-		return nil, err
+		return Notification{}, err
 	}
-
-	return notification, nil
+	return s.repo.Create(workspace, Notification{Actor: "me", Message: message}, 0)
 }
 
-func (s *Service) GetNotificationsByUser(userID int) ([]*Notification, error) {
-	return s.repo.GetByUserID(userID)
+// Seed adds some recent history.
+func (s *Service) Seed(workspace string) error {
+	if err := s.repo.DeleteExpired(); err != nil {
+		return err
+	}
+	for _, item := range []struct {
+		actor, message string
+		ago            time.Duration
+	}{
+		{"zj", "added a file to Website Redesign", 25 * time.Hour},
+		{"lg", "completed “Return the package”", time.Hour},
+		{"ar", "moved “Fix icons on dark backgrounds” to In Progress", 10 * time.Minute},
+	} {
+		if _, err := s.repo.Create(workspace, Notification{Actor: item.actor, Message: item.message}, item.ago); err != nil {
+			return err
+		}
+	}
+	return nil
 }
-
-func (s *Service) GetNotification(id int) (*Notification, error) {
-	return s.repo.GetByID(id)
-}
-

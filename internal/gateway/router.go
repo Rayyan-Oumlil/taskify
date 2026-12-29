@@ -1,93 +1,96 @@
+// Package gateway is the only public entry point: it issues demo sessions and forwards
+// an explicit list of routes to the services.
 package gateway
 
 import (
+	"net/http"
+	"strings"
+	"time"
+
 	"taskapp/pkg/config"
+	"taskapp/pkg/demo"
 
 	"github.com/gin-gonic/gin"
 )
 
-func SetupRouter(cfg *config.Config) *gin.Engine {
-	router := gin.Default()
-	
-	// Disable automatic redirects to prevent CORS preflight issues
-	router.RedirectTrailingSlash = false
-	router.RedirectFixedPath = false
-	
-	// CORS middleware
-	router.Use(func(c *gin.Context) {
-		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
-		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With")
-		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
+const maxBody = 32 << 10
 
-		if c.Request.Method == "OPTIONS" {
-			c.AbortWithStatus(204)
-			return
-		}
-
-		c.Next()
-	})
-	
-	handler := NewHandler(cfg)
-
-	// Health check
-	router.GET("/health", handler.HealthCheck)
-
-	// Task service routes
-	taskRoutes := router.Group("/tasks")
-	{
-		// Handle exact /tasks path
-		taskRoutes.Any("", handler.ProxyRequest(cfg.TaskServiceURL))
-		// Handle /tasks/* paths
-		taskRoutes.Any("/*path", handler.ProxyRequest(cfg.TaskServiceURL))
-	}
-
-	// User service routes
-	userRoutes := router.Group("/users")
-	{
-		// Handle exact /users path
-		userRoutes.Any("", handler.ProxyRequest(cfg.UserServiceURL))
-		// Handle /users/* paths
-		userRoutes.Any("/*path", handler.ProxyRequest(cfg.UserServiceURL))
-	}
-
-	// Notification service routes
-	notificationRoutes := router.Group("/notifications")
-	{
-		// Handle exact /notifications path
-		notificationRoutes.Any("", handler.ProxyRequest(cfg.NotificationServiceURL))
-		// Handle /notifications/* paths
-		notificationRoutes.Any("/*path", handler.ProxyRequest(cfg.NotificationServiceURL))
-	}
-
-	// Project service routes
-	projectRoutes := router.Group("/projects")
-	{
-		projectRoutes.Any("", handler.ProxyRequest(cfg.ProjectServiceURL))
-		projectRoutes.Any("/*path", handler.ProxyRequest(cfg.ProjectServiceURL))
-	}
-
-	// Team service routes
-	teamRoutes := router.Group("/teams")
-	{
-		teamRoutes.Any("", handler.ProxyRequest(cfg.TeamServiceURL))
-		teamRoutes.Any("/*path", handler.ProxyRequest(cfg.TeamServiceURL))
-	}
-
-	// Document service routes
-	documentRoutes := router.Group("/documents")
-	{
-		documentRoutes.Any("", handler.ProxyRequest(cfg.DocumentServiceURL))
-		documentRoutes.Any("/*path", handler.ProxyRequest(cfg.DocumentServiceURL))
-	}
-
-	// Chat service routes
-	chatRoutes := router.Group("/chats")
-	{
-		chatRoutes.Any("", handler.ProxyRequest(cfg.ChatServiceURL))
-		chatRoutes.Any("/*path", handler.ProxyRequest(cfg.ChatServiceURL))
-	}
-
-	return router
+type gateway struct {
+	cfg      *config.Config
+	secret   []byte
+	client   *http.Client
+	sessions *limiter
+	now      func() time.Time
 }
 
+// SetupRouter builds the gateway. Anything not listed here is a 404, including the
+// user and team services, which the demo does not use.
+func SetupRouter(cfg *config.Config, secret []byte) (*gin.Engine, error) {
+	g := &gateway{
+		cfg:      cfg,
+		secret:   secret,
+		client:   &http.Client{Timeout: 10 * time.Second},
+		sessions: newLimiter(30, 600, time.Hour),
+		now:      time.Now,
+	}
+	router := gin.Default()
+	router.RedirectTrailingSlash = false
+	// Only believe X-Forwarded-For from the reverse proxy on a private network.
+	if err := router.SetTrustedProxies([]string{"127.0.0.1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"}); err != nil {
+		return nil, err
+	}
+	router.Use(cors)
+
+	router.GET("/health", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"status": "healthy", "service": "api-gateway"})
+	})
+	router.POST("/session", g.createSession)
+
+	api := router.Group("/", g.authenticate)
+	forward := func(method, path, service string) { api.Handle(method, path, g.proxy(service)) }
+	forward(http.MethodGet, "/tasks", cfg.TaskServiceURL)
+	forward(http.MethodPost, "/tasks", cfg.TaskServiceURL)
+	forward(http.MethodPut, "/tasks/:id", cfg.TaskServiceURL)
+	forward(http.MethodDelete, "/tasks/:id", cfg.TaskServiceURL)
+	forward(http.MethodGet, "/notes", cfg.TaskServiceURL)
+	forward(http.MethodPost, "/notes", cfg.TaskServiceURL)
+	forward(http.MethodPut, "/notes/:id", cfg.TaskServiceURL)
+	forward(http.MethodGet, "/projects", cfg.ProjectServiceURL)
+	forward(http.MethodPost, "/projects", cfg.ProjectServiceURL)
+	forward(http.MethodGet, "/chats", cfg.ChatServiceURL)
+	forward(http.MethodPost, "/chats", cfg.ChatServiceURL)
+	forward(http.MethodPut, "/chats/:id/read", cfg.ChatServiceURL)
+	forward(http.MethodPost, "/chats/:id/messages", cfg.ChatServiceURL)
+	forward(http.MethodGet, "/documents", cfg.DocumentServiceURL)
+	forward(http.MethodPost, "/documents", cfg.DocumentServiceURL)
+	forward(http.MethodDelete, "/documents/:id", cfg.DocumentServiceURL)
+	forward(http.MethodGet, "/notifications", cfg.NotificationServiceURL)
+	forward(http.MethodPost, "/notifications", cfg.NotificationServiceURL)
+
+	// Everything not listed above, including the user and team services.
+	router.NoRoute(func(c *gin.Context) { c.JSON(http.StatusNotFound, gin.H{"error": "not found"}) })
+	return router, nil
+}
+
+// cors allows any origin: requests carry a bearer token, never cookies.
+func cors(c *gin.Context) {
+	c.Header("Access-Control-Allow-Origin", "*")
+	c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+	c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	if c.Request.Method == http.MethodOptions {
+		c.AbortWithStatus(http.StatusNoContent)
+		return
+	}
+	c.Next()
+}
+
+func (g *gateway) authenticate(c *gin.Context) {
+	token, found := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")
+	workspace, err := verifyToken(g.secret, token, g.now())
+	if !found || err != nil {
+		c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": errToken.Error()})
+		return
+	}
+	c.Set(demo.Header, workspace)
+	c.Next()
+}

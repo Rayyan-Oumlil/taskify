@@ -2,128 +2,51 @@ package project
 
 import (
 	"net/http"
-	"strconv"
+
+	"taskapp/pkg/demo"
 
 	"github.com/gin-gonic/gin"
 )
 
-type Handler struct {
-	service *Service
-}
+type Handler struct{ service *Service }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
-}
-
-func (h *Handler) CreateProject(c *gin.Context) {
-	var req CreateProjectRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	project, err := h.service.CreateProject(&req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusCreated, project)
-}
-
-func (h *Handler) GetProject(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project ID"})
-		return
-	}
-
-	project, err := h.service.GetProject(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, project)
-}
-
-func (h *Handler) GetAllProjects(c *gin.Context) {
-	projects, err := h.service.GetAllProjects()
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, projects)
-}
-
-func (h *Handler) GetProjectsByUser(c *gin.Context) {
-	userIDStr := c.Param("userId")
-	userID, err := strconv.Atoi(userIDStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid user ID"})
-		return
-	}
-
-	projects, err := h.service.GetProjectsByUser(userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, projects)
-}
-
-func (h *Handler) UpdateProject(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project ID"})
-		return
-	}
-
-	var req UpdateProjectRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	project, err := h.service.UpdateProject(id, &req)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, project)
-}
-
-func (h *Handler) DeleteProject(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid project ID"})
-		return
-	}
-
-	err = h.service.DeleteProject(id)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "project deleted successfully"})
-}
+func NewHandler(service *Service) *Handler { return &Handler{service: service} }
 
 func (h *Handler) SetupRoutes(router *gin.Engine) {
-	api := router.Group("/projects")
-	{
-		api.GET("", h.GetAllProjects)
-		api.GET("/:id", h.GetProject)
-		api.GET("/user/:userId", h.GetProjectsByUser)
-		api.POST("", h.CreateProject)
-		api.PUT("/:id", h.UpdateProject)
-		api.DELETE("/:id", h.DeleteProject)
-	}
+	api := router.Group("/", demo.Require())
+	api.GET("/projects", h.list)
+	api.POST("/projects", h.create)
+	api.POST("/internal/seed", h.seed)
 }
 
+func (h *Handler) list(c *gin.Context) {
+	projects, err := h.service.List(demo.Workspace(c))
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, projects)
+}
+
+func (h *Handler) create(c *gin.Context) {
+	var req Project
+	if err := c.ShouldBindJSON(&req); err != nil {
+		demo.Fail(c, demo.Invalid("invalid request body"))
+		return
+	}
+	p, err := h.service.Create(demo.Workspace(c), req)
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, p)
+}
+
+func (h *Handler) seed(c *gin.Context) {
+	ids, err := h.service.Seed(demo.Workspace(c))
+	if err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"ids": ids})
+}

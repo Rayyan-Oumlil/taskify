@@ -3,189 +3,120 @@ package chat
 import (
 	"database/sql"
 	"errors"
+	"time"
+
 	"taskapp/pkg/database"
+	"taskapp/pkg/demo"
 )
 
 type Repository struct{}
 
-func NewRepository() *Repository {
-	return &Repository{}
-}
+func NewRepository() *Repository { return &Repository{} }
 
-func (r *Repository) Create(chat *Chat) error {
-	query := `INSERT INTO chats (name, type, created_by, created_at, updated_at) 
-			  VALUES ($1, $2, $3, NOW(), NOW()) RETURNING id, created_at, updated_at`
-	
-	err := database.DB.QueryRow(query, chat.Name, chat.Type, chat.CreatedBy).Scan(
-		&chat.ID, &chat.CreatedAt, &chat.UpdatedAt,
-	)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (r *Repository) GetByID(id int) (*Chat, error) {
-	chat := &Chat{}
-	query := `SELECT id, name, type, created_by, created_at, updated_at 
-			  FROM chats WHERE id = $1`
-	
-	err := database.DB.QueryRow(query, id).Scan(
-		&chat.ID, &chat.Name, &chat.Type, &chat.CreatedBy, &chat.CreatedAt, &chat.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("chat not found")
-		}
-		return nil, err
-	}
-	return chat, nil
-}
-
-func (r *Repository) GetAll() ([]*Chat, error) {
-	query := `SELECT id, name, type, created_by, created_at, updated_at 
-			  FROM chats ORDER BY updated_at DESC`
-	
-	rows, err := database.DB.Query(query)
+// List returns the workspace's chats, most recently used first, with their messages.
+func (r *Repository) List(workspace string) ([]Chat, error) {
+	rows, err := database.DB.Query(`SELECT id, name, person, unread FROM chats WHERE workspace = $1 ORDER BY updated_at DESC, id`, workspace)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	var chats []*Chat
+	chats := []Chat{}
+	index := map[int]int{}
 	for rows.Next() {
-		chat := &Chat{}
-		err := rows.Scan(
-			&chat.ID, &chat.Name, &chat.Type, &chat.CreatedBy, &chat.CreatedAt, &chat.UpdatedAt,
-		)
-		if err != nil {
+		c := Chat{Messages: []Message{}}
+		if err := rows.Scan(&c.ID, &c.Name, &c.Person, &c.Unread); err != nil {
 			return nil, err
 		}
-		chats = append(chats, chat)
+		index[c.ID] = len(chats)
+		chats = append(chats, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
-	return chats, nil
-}
-
-func (r *Repository) GetByUser(userID int) ([]*Chat, error) {
-	query := `SELECT DISTINCT c.id, c.name, c.type, c.created_by, c.created_at, c.updated_at 
-			  FROM chats c 
-			  LEFT JOIN chat_participants cp ON c.id = cp.chat_id 
-			  WHERE c.created_by = $1 OR cp.user_id = $1 
-			  ORDER BY c.updated_at DESC`
-	
-	rows, err := database.DB.Query(query, userID)
+	messages, err := database.DB.Query(`SELECT m.chat_id, m.id, m.sender, m.content, m.attachment, m.created_at
+		FROM messages m JOIN chats c ON c.id = m.chat_id WHERE c.workspace = $1 ORDER BY m.created_at, m.id`, workspace)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var chats []*Chat
-	for rows.Next() {
-		chat := &Chat{}
-		err := rows.Scan(
-			&chat.ID, &chat.Name, &chat.Type, &chat.CreatedBy, &chat.CreatedAt, &chat.UpdatedAt,
-		)
-		if err != nil {
+	defer messages.Close()
+	for messages.Next() {
+		var chatID int
+		var m Message
+		if err := messages.Scan(&chatID, &m.ID, &m.Sender, &m.Content, &m.Attachment, &m.CreatedAt); err != nil {
 			return nil, err
 		}
-		chats = append(chats, chat)
+		if i, ok := index[chatID]; ok {
+			chats[i].Messages = append(chats[i].Messages, m)
+		}
 	}
-
-	return chats, nil
+	return chats, messages.Err()
 }
 
-func (r *Repository) CreateMessage(message *Message) error {
-	query := `INSERT INTO messages (chat_id, user_id, content, created_at) 
-			  VALUES ($1, $2, $3, NOW()) RETURNING id, created_at`
-	
-	err := database.DB.QueryRow(query, message.ChatID, message.UserID, message.Content).Scan(
-		&message.ID, &message.CreatedAt,
-	)
-	if err != nil {
-		return err
-	}
+func (r *Repository) Count(workspace string) (n int, err error) {
+	err = database.DB.QueryRow(`SELECT COUNT(*) FROM chats WHERE workspace = $1`, workspace).Scan(&n)
+	return n, err
+}
 
-	// Update chat updated_at
-	_, err = database.DB.Exec("UPDATE chats SET updated_at = NOW() WHERE id = $1", message.ChatID)
+// Reopen moves the chat with a person to the top. It reports whether one existed.
+func (r *Repository) Reopen(workspace, person string) (int, bool, error) {
+	var id int
+	err := database.DB.QueryRow(`UPDATE chats SET updated_at = NOW(), unread = 0
+		WHERE id = (SELECT id FROM chats WHERE workspace = $1 AND person = $2 LIMIT 1) RETURNING id`, workspace, person).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, err == nil, err
+}
+
+func (r *Repository) Create(workspace string, c Chat, ago time.Duration) (int, error) {
+	var id int
+	err := database.DB.QueryRow(`INSERT INTO chats (workspace, name, person, unread, created_by, updated_at)
+		VALUES ($1, $2, $3, $4, 0, NOW() - make_interval(mins => $5)) RETURNING id`,
+		workspace, c.Name, c.Person, c.Unread, int(ago.Minutes())).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) MarkRead(workspace string, id int) error {
+	return found(database.DB.Exec(`UPDATE chats SET unread = 0 WHERE id = $1 AND workspace = $2`, id, workspace))
+}
+
+// CountMessages also checks that the chat belongs to the workspace.
+func (r *Repository) CountMessages(workspace string, chatID int) (int, error) {
+	var n int
+	err := database.DB.QueryRow(`SELECT (SELECT COUNT(*) FROM messages WHERE chat_id = c.id)
+		FROM chats c WHERE c.id = $1 AND c.workspace = $2`, chatID, workspace).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, demo.ErrNotFound
+	}
+	return n, err
+}
+
+// AddMessage must only be called after CountMessages has confirmed ownership.
+func (r *Repository) AddMessage(chatID int, m Message, ago time.Duration) error {
+	_, err := database.DB.Exec(`INSERT INTO messages (chat_id, sender, content, attachment, user_id, created_at)
+		VALUES ($1, $2, $3, $4, 0, NOW() - make_interval(mins => $5))`, chatID, m.Sender, m.Content, m.Attachment, int(ago.Minutes()))
 	return err
 }
 
-func (r *Repository) GetMessages(chatID int) ([]*Message, error) {
-	query := `SELECT id, chat_id, user_id, content, created_at 
-			  FROM messages WHERE chat_id = $1 ORDER BY created_at ASC`
-	
-	rows, err := database.DB.Query(query, chatID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var messages []*Message
-	for rows.Next() {
-		message := &Message{}
-		err := rows.Scan(
-			&message.ID, &message.ChatID, &message.UserID, &message.Content, &message.CreatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		messages = append(messages, message)
-	}
-
-	return messages, nil
-}
-
-func (r *Repository) AddParticipant(chatID int, userID int) error {
-	query := `INSERT INTO chat_participants (chat_id, user_id, joined_at) 
-			  VALUES ($1, $2, NOW()) 
-			  ON CONFLICT (chat_id, user_id) DO NOTHING`
-	
-	_, err := database.DB.Exec(query, chatID, userID)
+func (r *Repository) Touch(chatID int) error {
+	_, err := database.DB.Exec(`UPDATE chats SET updated_at = NOW() WHERE id = $1`, chatID)
 	return err
 }
 
-func (r *Repository) GetParticipants(chatID int) ([]*ChatParticipant, error) {
-	query := `SELECT id, chat_id, user_id, joined_at 
-			  FROM chat_participants WHERE chat_id = $1 ORDER BY joined_at ASC`
-	
-	rows, err := database.DB.Query(query, chatID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var participants []*ChatParticipant
-	for rows.Next() {
-		participant := &ChatParticipant{}
-		err := rows.Scan(
-			&participant.ID, &participant.ChatID, &participant.UserID, &participant.JoinedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		participants = append(participants, participant)
-	}
-
-	return participants, nil
+// DeleteExpired removes abandoned demo workspaces; messages go with their chat.
+func (r *Repository) DeleteExpired() error {
+	_, err := database.DB.Exec(`DELETE FROM chats WHERE workspace <> '' AND created_at < NOW() - INTERVAL '` + demo.Retention + `'`)
+	return err
 }
 
-func (r *Repository) Delete(id int) error {
-	query := `DELETE FROM chats WHERE id = $1`
-	result, err := database.DB.Exec(query, id)
+func found(result sql.Result, err error) error {
 	if err != nil {
 		return err
 	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
+	n, err := result.RowsAffected()
+	if err == nil && n == 0 {
+		return demo.ErrNotFound
 	}
-
-	if rowsAffected == 0 {
-		return errors.New("chat not found")
-	}
-
-	return nil
+	return err
 }
-

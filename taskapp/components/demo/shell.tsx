@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation"
 import { useState, type ReactNode } from "react"
 import { ME } from "@/lib/demo/people"
 import { progress } from "@/lib/demo/selectors"
-import type { Problem } from "@/lib/demo/storage"
 import { NewProjectForm } from "./forms"
 import { Actions, Modal } from "./modal"
 import { Search } from "./search"
@@ -21,20 +20,14 @@ const PAGES = [
   ["/documents", "Documents", FileText],
 ] as const
 
-const PROBLEMS: Record<Exclude<Problem, null>, string> = {
-  unreadable: "Your saved demo data couldn't be read, so the sample data was restored.",
-  blocked: "Your browser blocks storage, so changes will be lost when you leave.",
-  unsaved: "Your latest changes couldn't be saved. Your browser's storage may be full.",
-}
-
 export function Shell({ children }: { children: ReactNode }) {
-  const { state, dispatch, problem } = useStore()
+  const { state, dispatch, error, clearError } = useStore()
   const path = usePathname()
   const [dialog, setDialog] = useState<"project" | "reset" | null>(null)
 
   const sample = (
     <p>
-      Sample data. Changes stay in your browser.{" "}
+      Sample data in a private workspace, kept for 7 days.{" "}
       <button type="button" className="font-semibold text-blue-600" onClick={() => setDialog("reset")}>Reset demo</button>
     </p>
   )
@@ -76,7 +69,12 @@ export function Shell({ children }: { children: ReactNode }) {
         </aside>
 
         <main className="flex min-w-0 flex-1 flex-col gap-4 [overflow-wrap:anywhere] p-4 pb-24 md:gap-5 md:p-6">
-          {problem && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">{PROBLEMS[problem]}</p>}
+          {error && (
+            <p role="alert" className="flex items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+              {error}
+              <button type="button" className="font-semibold" onClick={clearError}>Dismiss</button>
+            </p>
+          )}
           <div className="text-xs text-gray-600 md:hidden">{sample}</div>
           {children}
         </main>
@@ -99,7 +97,7 @@ export function Shell({ children }: { children: ReactNode }) {
             dispatch({ type: "reset" })
             setDialog(null)
           }}>
-            <p>Your changes in this browser will be replaced by the sample data.</p>
+            <p>You will get a fresh workspace with the sample data. Your changes will be gone.</p>
             <Actions submit="Reset" onCancel={() => setDialog(null)} />
           </form>
         </Modal>

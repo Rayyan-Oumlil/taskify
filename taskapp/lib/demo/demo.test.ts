@@ -1,14 +1,24 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
+import { createClient, optimistic, SESSION_KEY } from "./api.ts"
 import { addDays, dueLabel, toISO } from "./dates.ts"
-import { createSeed } from "./seed.ts"
-import { reduce } from "./reducer.ts"
 import { progress, stats, tasksInRange } from "./selectors.ts"
-import { loadState, STORAGE_KEY } from "./storage.ts"
+import type { State, Status } from "./types.ts"
 
 const now = new Date(2026, 11, 29, 10, 0) // Tuesday
 const today = toISO(now)
-const seed = () => createSeed(now)
+
+const task = (id: number, projectId: number, status: Status, due: number, completedAt?: string) =>
+  ({ id, projectId, status, title: `task ${id}`, description: "", assigneeId: "me", due: addDays(today, due), ...(completedAt ? { completedAt } : {}) })
+
+const state: State = {
+  projects: [{ id: 1, name: "One", dot: "#000000" }],
+  tasks: [task(1, 1, "pending", 2), task(2, 1, "in-progress", -1), task(3, 1, "completed", 0, today)],
+  notes: [{ id: 9, title: "n", body: "", done: false }],
+  chats: [{ id: 4, name: "Team", unread: 0, messages: [] }],
+  docs: [],
+  activity: [],
+}
 
 test("due labels are relative to today", () => {
   assert.equal(dueLabel(today, today), "Today")
@@ -18,84 +28,71 @@ test("due labels are relative to today", () => {
   assert.equal(dueLabel("2027-02-10", today), "Feb 10")
 })
 
-test("seed gives the numbers shown in the design", () => {
-  assert.deepEqual(stats(seed(), today), { todo: 3, doing: 2, doneThisWeek: 2, overdue: 1 })
+test("counts, progress and ranges", () => {
+  assert.deepEqual(stats(state, today), { todo: 1, doing: 1, doneThisWeek: 1, overdue: 1 })
+  assert.deepEqual(progress(state, 1), { total: 3, done: 1, percent: 33 })
+  assert.deepEqual(progress(state, 99), { total: 0, done: 0, percent: 0 })
+  assert.ok(tasksInRange(state, "week", today).some((t) => t.id === 2))
 })
 
-test("adding a task does not mutate the old state and logs activity", () => {
-  const before = seed()
-  const after = reduce(before, { type: "addTask", title: "  Ship it ", assigneeId: "me", projectId: before.projects[0].id, due: today, description: "" }, now)
-  assert.equal(after.tasks.length, before.tasks.length + 1)
-  assert.equal(after.tasks.at(-1)!.title, "Ship it")
-  assert.equal(after.activity.length, before.activity.length + 1)
-  assert.notEqual(after.tasks, before.tasks)
+test("ticking shows at once without mutating the confirmed state", () => {
+  const done = optimistic(state, { type: "toggleTask", id: 1 }, today)
+  assert.equal(done.tasks[0].status, "completed")
+  assert.equal(state.tasks[0].status, "pending")
+  assert.equal(optimistic(done, { type: "toggleTask", id: 1 }, today).tasks[0].completedAt, undefined)
 })
 
-test("blank titles are ignored", () => {
-  const s = seed()
-  assert.equal(reduce(s, { type: "addTask", title: "   ", assigneeId: "me", projectId: s.projects[0].id, due: today, description: "" }, now), s)
-  assert.equal(reduce(s, { type: "addProject", name: " " }, now), s)
-  assert.equal(reduce(s, { type: "sendMessage", chatId: s.chats[0].id, text: " " }, now), s)
-})
-
-test("toggling a task completes it and back again", () => {
-  const s = seed()
-  const id = s.tasks.find((t) => t.status === "pending")!.id
-  const done = reduce(s, { type: "toggleTask", id }, now)
-  assert.equal(done.tasks.find((t) => t.id === id)!.status, "completed")
-  assert.equal(stats(done, today).doneThisWeek, 3)
-  const undone = reduce(done, { type: "toggleTask", id }, now)
-  assert.equal(undone.tasks.find((t) => t.id === id)!.completedAt, undefined)
-})
-
-test("deleting a task removes it", () => {
-  const s = seed()
-  assert.equal(reduce(s, { type: "deleteTask", id: s.tasks[0].id }, now).tasks.some((t) => t.id === s.tasks[0].id), false)
-})
-
-test("project progress is done over total", () => {
-  const s = seed()
-  const event = s.projects.find((p) => p.name === "Event Planning")!
-  assert.deepEqual(progress(s, event.id), { total: 2, done: 1, percent: 50 })
-  assert.deepEqual(progress(reduce(s, { type: "addProject", name: "Empty" }, now), 999999), { total: 0, done: 0, percent: 0 })
-})
-
-test("ranges: this week keeps overdue open tasks, last week does not include next week", () => {
-  const s = seed()
-  assert.ok(tasksInRange(s, "week", today).some((t) => t.due < today && t.status !== "completed"))
-  assert.ok(tasksInRange(s, "lastWeek", today).every((t) => t.due < "2026-12-28"))
-  assert.ok(tasksInRange(s, "month", today).every((t) => t.due.startsWith("2026-12")))
-})
-
-test("opening a chat for a person reuses the existing one", () => {
-  const s = seed()
-  const lily = s.chats.find((c) => c.name === "Lily Grace")!
-  assert.equal(reduce(s, { type: "openChat", personId: lily.personId! }, now).chats.length, s.chats.length)
-  const next = reduce(s, { type: "openChat", personId: "ar" }, now)
-  assert.equal(next.chats.length, s.chats.length + 1)
-  assert.equal(next.chats[0].personId, "ar")
-})
-
-function memory(value: string | null) {
-  return { getItem: (k: string) => (k === STORAGE_KEY ? value : null) }
+function server(handler: (method: string, path: string, auth: string | undefined) => [number, unknown]) {
+  const calls: string[] = []
+  const store = new Map<string, string>()
+  const client = createClient({
+    base: "http://api",
+    now: () => now,
+    storage: () => ({ getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) }),
+    fetch: (async (url: string, init: RequestInit) => {
+      const path = url.replace("http://api", "")
+      calls.push(`${init.method} ${path}`)
+      const [status, body] = handler(init.method!, path, (init.headers as Record<string, string>).Authorization)
+      return new Response(JSON.stringify(body), { status })
+    }) as typeof fetch,
+  })
+  return { client, calls, store }
 }
 
-test("first visit gets fresh sample data with no warning", () => {
-  const r = loadState(memory(null), now)
-  assert.equal(r.problem, null)
-  assert.equal(r.state.tasks.length, seed().tasks.length)
+const session = (token: string) => ({ token, expiresAt: now.getTime() + 1000 })
+
+test("a first visit opens one session, then maps the server's rows", async () => {
+  const { client, calls, store } = server((method, path) => {
+    if (path === "/session") return [201, session("a")]
+    if (path === "/tasks") return [200, [{ id: 1, title: "t", description: "", status: "completed", assignee: "lg", projectId: 2, due: today, completedOn: today }]]
+    return [200, []]
+  })
+  const loaded = await client.load()
+  assert.equal(calls.filter((c) => c === "POST /session").length, 1)
+  assert.equal(loaded.tasks[0].assigneeId, "lg")
+  assert.equal(loaded.tasks[0].completedAt, today)
+  assert.ok(store.has(SESSION_KEY))
 })
 
-test("unreadable saved data is reported, not silently replaced", () => {
-  assert.equal(loadState(memory("{nope"), now).problem, "unreadable")
-  assert.equal(loadState(memory(JSON.stringify({ version: 0 })), now).problem, "unreadable")
-  assert.equal(loadState({ getItem: () => { throw new Error("blocked") } }, now).problem, "blocked")
+test("an expired session is replaced once", async () => {
+  const { client, calls, store } = server((method, path, auth) => {
+    if (path === "/session") return [201, session("new")]
+    return auth === "Bearer new" ? [200, []] : [401, { error: "invalid or expired session" }]
+  })
+  store.set(SESSION_KEY, JSON.stringify(session("old")))
+  await client.load()
+  assert.equal(calls.filter((c) => c === "POST /session").length, 1)
 })
 
-test("saved dates move forward so the demo does not go stale", () => {
-  const saved = JSON.stringify(seed())
-  const later = new Date(2027, 0, 8, 9, 0) // ten days on
-  const { state } = loadState(memory(saved), later)
-  assert.equal(state.tasks[0].due, addDays(seed().tasks[0].due, 10))
-  assert.deepEqual(stats(state, toISO(later)).overdue, 1)
+test("server errors are reported, never replaced by sample data", async () => {
+  const { client } = server((method, path) => (path === "/session" ? [201, session("a")] : [500, { error: "something went wrong" }]))
+  await assert.rejects(client.load(), /something went wrong/)
+})
+
+test("blank input sends nothing", async () => {
+  const { client, calls } = server(() => [200, {}])
+  assert.equal(await client.perform({ type: "addProject", name: "  " }, state), false)
+  assert.equal(await client.perform({ type: "sendMessage", chatId: 4, text: " " }, state), false)
+  assert.equal(await client.perform({ type: "readChat", id: 4 }, state), false)
+  assert.deepEqual(calls, [])
 })

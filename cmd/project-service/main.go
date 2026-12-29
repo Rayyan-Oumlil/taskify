@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+
 	"taskapp/internal/project"
 	"taskapp/pkg/config"
 	"taskapp/pkg/database"
@@ -12,14 +13,12 @@ import (
 func main() {
 	cfg := config.LoadConfig()
 
-	// Connect to database
 	if err := database.Connect(cfg.GetDSN()); err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	defer database.Close()
 
-	// Run migrations
-	createTableSQL := `
+	migrations := `
 		CREATE TABLE IF NOT EXISTS projects (
 			id SERIAL PRIMARY KEY,
 			name VARCHAR(255) NOT NULL,
@@ -28,23 +27,18 @@ func main() {
 			created_at TIMESTAMP NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 		);
+		ALTER TABLE projects ADD COLUMN IF NOT EXISTS workspace VARCHAR(32) NOT NULL DEFAULT '';
+		CREATE INDEX IF NOT EXISTS projects_workspace ON projects (workspace);
 	`
-	if err := database.Migrate(createTableSQL); err != nil {
+	if err := database.Migrate(migrations); err != nil {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	// Initialize service
-	repo := project.NewRepository()
-	service := project.NewService(repo)
-	handler := project.NewHandler(service)
-
-	// Setup router
 	router := gin.Default()
-	handler.SetupRoutes(router)
+	project.NewHandler(project.NewService(project.NewRepository())).SetupRoutes(router)
 
 	log.Printf("Project Service starting on port %s", cfg.Port)
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
-

@@ -1,133 +1,39 @@
 package project
 
 import (
-	"database/sql"
-	"errors"
 	"taskapp/pkg/database"
+	"taskapp/pkg/demo"
 )
 
 type Repository struct{}
 
-func NewRepository() *Repository {
-	return &Repository{}
-}
+func NewRepository() *Repository { return &Repository{} }
 
-func (r *Repository) Create(project *Project) error {
-	query := `INSERT INTO projects (name, color, user_id, created_at, updated_at) 
-			  VALUES ($1, $2, $3, NOW(), NOW()) RETURNING id, created_at, updated_at`
-	
-	err := database.DB.QueryRow(query, project.Name, project.Color, project.UserID).Scan(
-		&project.ID, &project.CreatedAt, &project.UpdatedAt,
-	)
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func (r *Repository) GetByID(id int) (*Project, error) {
-	project := &Project{}
-	query := `SELECT id, name, color, user_id, created_at, updated_at 
-			  FROM projects WHERE id = $1`
-	
-	err := database.DB.QueryRow(query, id).Scan(
-		&project.ID, &project.Name, &project.Color, &project.UserID,
-		&project.CreatedAt, &project.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, errors.New("project not found")
-		}
-		return nil, err
-	}
-	return project, nil
-}
-
-func (r *Repository) GetAll() ([]*Project, error) {
-	query := `SELECT id, name, color, user_id, created_at, updated_at 
-			  FROM projects ORDER BY created_at DESC`
-	
-	rows, err := database.DB.Query(query)
+func (r *Repository) List(workspace string) ([]Project, error) {
+	rows, err := database.DB.Query(`SELECT id, name, color FROM projects WHERE workspace = $1 ORDER BY id`, workspace)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
-	var projects []*Project
+	projects := []Project{}
 	for rows.Next() {
-		project := &Project{}
-		err := rows.Scan(
-			&project.ID, &project.Name, &project.Color, &project.UserID,
-			&project.CreatedAt, &project.UpdatedAt,
-		)
-		if err != nil {
+		var p Project
+		if err := rows.Scan(&p.ID, &p.Name, &p.Color); err != nil {
 			return nil, err
 		}
-		projects = append(projects, project)
+		projects = append(projects, p)
 	}
-
-	return projects, nil
+	return projects, rows.Err()
 }
 
-func (r *Repository) GetByUserID(userID int) ([]*Project, error) {
-	query := `SELECT id, name, color, user_id, created_at, updated_at 
-			  FROM projects WHERE user_id = $1 ORDER BY created_at DESC`
-	
-	rows, err := database.DB.Query(query, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var projects []*Project
-	for rows.Next() {
-		project := &Project{}
-		err := rows.Scan(
-			&project.ID, &project.Name, &project.Color, &project.UserID,
-			&project.CreatedAt, &project.UpdatedAt,
-		)
-		if err != nil {
-			return nil, err
-		}
-		projects = append(projects, project)
-	}
-
-	return projects, nil
+func (r *Repository) Create(workspace string, p Project) (Project, error) {
+	err := database.DB.QueryRow(`INSERT INTO projects (workspace, name, color, user_id) VALUES ($1, $2, $3, 0) RETURNING id`,
+		workspace, p.Name, p.Color).Scan(&p.ID)
+	return p, err
 }
 
-// Update updates an existing project
-func (r *Repository) Update(id int, project *Project) error {
-	query := `UPDATE projects SET name = $1, color = $2, updated_at = NOW() 
-			  WHERE id = $3 RETURNING updated_at`
-	
-	err := database.DB.QueryRow(query, project.Name, project.Color, id).Scan(
-		&project.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return errors.New("project not found")
-		}
-		return err
-	}
-	return nil
+// DeleteExpired removes abandoned demo workspaces.
+func (r *Repository) DeleteExpired() error {
+	_, err := database.DB.Exec(`DELETE FROM projects WHERE workspace <> '' AND created_at < NOW() - INTERVAL '` + demo.Retention + `'`)
+	return err
 }
-
-func (r *Repository) Delete(id int) error {
-	query := `DELETE FROM projects WHERE id = $1`
-	result, err := database.DB.Exec(query, id)
-	if err != nil {
-		return err
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-
-	if rowsAffected == 0 {
-		return errors.New("project not found")
-	}
-
-	return nil
-}
-

@@ -51,12 +51,14 @@ export default function TasksPage() {
             <h2 className="text-lg font-bold">Tasks</h2>
             {!project && <Segmented label="Date range" value={range} options={RANGES} onChange={setRange} />}
           </div>
-          <form className="flex gap-2 px-3.5 pb-3.5 md:px-5" onSubmit={(event) => {
+          <form className="flex gap-2 px-3.5 pb-3.5 md:px-5" onSubmit={async (event) => {
             event.preventDefault()
             const projectId = project?.id ?? state.projects[0]?.id
-            dispatch({ type: "addTask", title, description: "", assigneeId: ME.id, projectId, due: today })
+            const typed = title
             setTitle("")
             setRange("week")
+            const saved = await dispatch({ type: "addTask", title: typed, description: "", assigneeId: ME.id, projectId, due: today })
+            if (!saved) setTitle((now) => now || typed)
           }}>
             <input className="ui-field" aria-label="New task" placeholder="Add a task and press Enter" maxLength={120} value={title} onChange={(event) => setTitle(event.target.value)} />
             <button type="submit" className="ui-ghost !min-h-10">Add</button>

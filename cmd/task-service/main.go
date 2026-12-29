@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+
 	"taskapp/internal/task"
 	"taskapp/pkg/config"
 	"taskapp/pkg/database"
@@ -12,14 +13,12 @@ import (
 func main() {
 	cfg := config.LoadConfig()
 
-	// Connect to database
 	if err := database.Connect(cfg.GetDSN()); err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
 	}
 	defer database.Close()
 
-	// Run migrations
-	createTableSQL := `
+	migrations := `
 		CREATE TABLE IF NOT EXISTS tasks (
 			id SERIAL PRIMARY KEY,
 			title VARCHAR(255) NOT NULL,
@@ -29,23 +28,32 @@ func main() {
 			created_at TIMESTAMP NOT NULL DEFAULT NOW(),
 			updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 		);
+		ALTER TABLE tasks ADD COLUMN IF NOT EXISTS workspace VARCHAR(32) NOT NULL DEFAULT '';
+		ALTER TABLE tasks ADD COLUMN IF NOT EXISTS assignee VARCHAR(16) NOT NULL DEFAULT '';
+		ALTER TABLE tasks ADD COLUMN IF NOT EXISTS project_id INTEGER NOT NULL DEFAULT 0;
+		ALTER TABLE tasks ADD COLUMN IF NOT EXISTS due DATE;
+		ALTER TABLE tasks ADD COLUMN IF NOT EXISTS completed_on DATE;
+		CREATE INDEX IF NOT EXISTS tasks_workspace ON tasks (workspace);
+
+		CREATE TABLE IF NOT EXISTS notes (
+			id SERIAL PRIMARY KEY,
+			workspace VARCHAR(32) NOT NULL,
+			title VARCHAR(255) NOT NULL,
+			body TEXT NOT NULL DEFAULT '',
+			done BOOLEAN NOT NULL DEFAULT FALSE,
+			created_at TIMESTAMP NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS notes_workspace ON notes (workspace);
 	`
-	if err := database.Migrate(createTableSQL); err != nil {
+	if err := database.Migrate(migrations); err != nil {
 		log.Fatalf("Failed to run migrations: %v", err)
 	}
 
-	// Initialize service
-	repo := task.NewRepository()
-	service := task.NewService(repo)
-	handler := task.NewHandler(service)
-
-	// Setup router
 	router := gin.Default()
-	handler.SetupRoutes(router)
+	task.NewHandler(task.NewService(task.NewRepository())).SetupRoutes(router)
 
 	log.Printf("Task Service starting on port %s", cfg.Port)
 	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
-

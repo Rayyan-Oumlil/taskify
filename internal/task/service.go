@@ -1,54 +1,86 @@
 package task
 
-type Service struct {
-	repo *Repository
-}
+import "taskapp/pkg/demo"
 
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
-}
+const maxTasks, maxNotes = 200, 100
 
-func (s *Service) CreateTask(req *CreateTaskRequest) (*Task, error) {
-	task := &Task{
-		Title:       req.Title,
-		Description: req.Description,
-		Status:      "pending",
-		UserID:      req.UserID,
-	}
+type Service struct{ repo *Repository }
 
-	err := s.repo.Create(task)
+func NewService(repo *Repository) *Service { return &Service{repo: repo} }
+
+func (s *Service) List(workspace string) ([]Task, error) { return s.repo.List(workspace) }
+
+func (s *Service) Notes(workspace string) ([]Note, error) { return s.repo.ListNotes(workspace) }
+
+func (s *Service) Create(workspace string, t Task) (Task, error) {
+	t, err := validate(t)
 	if err != nil {
-		return nil, err
+		return Task{}, err
 	}
-
-	return task, nil
-}
-
-func (s *Service) GetTask(id int) (*Task, error) {
-	return s.repo.GetByID(id)
-}
-
-func (s *Service) GetAllTasks() ([]*Task, error) {
-	return s.repo.GetAll()
-}
-
-func (s *Service) UpdateTask(id int, req *UpdateTaskRequest) (*Task, error) {
-	task := &Task{
-		Title:       req.Title,
-		Description: req.Description,
-		Status:      req.Status,
+	if err := s.room("tasks", workspace, maxTasks); err != nil {
+		return Task{}, err
 	}
+	t.Status, t.CompletedOn = "pending", ""
+	return s.repo.Create(workspace, t)
+}
 
-	err := s.repo.Update(id, task)
-	if err != nil {
-		return nil, err
+func (s *Service) Update(workspace string, id int, req UpdateTaskRequest) error {
+	completedOn := ""
+	switch req.Status {
+	case "pending", "in-progress":
+	case "completed":
+		if _, err := demo.Date("today", req.Today); err != nil {
+			return err
+		}
+		completedOn = req.Today
+	default:
+		return demo.Invalid("unknown status")
 	}
-
-	// Fetch updated task
-	return s.repo.GetByID(id)
+	return s.repo.SetStatus(workspace, id, req.Status, completedOn)
 }
 
-func (s *Service) DeleteTask(id int) error {
-	return s.repo.Delete(id)
+func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
+
+func (s *Service) CreateNote(workspace string, n Note) (Note, error) {
+	var err error
+	if n.Title, err = demo.Text("title", n.Title, 80, true); err != nil {
+		return Note{}, err
+	}
+	if n.Body, err = demo.Text("body", n.Body, 500, false); err != nil {
+		return Note{}, err
+	}
+	if err := s.room("notes", workspace, maxNotes); err != nil {
+		return Note{}, err
+	}
+	return s.repo.CreateNote(workspace, n)
 }
 
+func (s *Service) SetNoteDone(workspace string, id int, done bool) error {
+	return s.repo.SetNoteDone(workspace, id, done)
+}
+
+func (s *Service) room(table, workspace string, max int) error {
+	n, err := s.repo.Count(table, workspace)
+	if err == nil && n >= max {
+		return demo.ErrLimit
+	}
+	return err
+}
+
+func validate(t Task) (Task, error) {
+	var err error
+	if t.Title, err = demo.Text("title", t.Title, 120, true); err != nil {
+		return t, err
+	}
+	if t.Description, err = demo.Text("description", t.Description, 1000, false); err != nil {
+		return t, err
+	}
+	if t.Assignee, err = demo.Text("assignee", t.Assignee, 16, true); err != nil {
+		return t, err
+	}
+	if t.ProjectID < 1 {
+		return t, demo.Invalid("project is required")
+	}
+	_, err = demo.Date("due", t.Due)
+	return t, err
+}

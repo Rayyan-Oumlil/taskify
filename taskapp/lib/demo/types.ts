@@ -29,10 +29,6 @@ export interface Doc { id: number; name: string; ownerId: string; size: number; 
 export interface Activity { id: number; personId: string; text: string; at: number }
 
 export interface State {
-  version: 1
-  /** the day the dates below are relative to */
-  savedOn: string
-  nextId: number
   projects: Project[]
   tasks: Task[]
   notes: Note[]

@@ -69,10 +69,11 @@ export default function ChatsPage() {
                 ))}
               </ol>
             </div>
-            <form className="flex gap-2" onSubmit={(event) => {
+            <form className="flex gap-2" onSubmit={async (event) => {
               event.preventDefault()
-              dispatch({ type: "sendMessage", chatId: chat.id, text })
+              const typed = text
               setText("")
+              if (!(await dispatch({ type: "sendMessage", chatId: chat.id, text: typed }))) setText((now) => now || typed)
             }}>
               <input className="ui-field" aria-label="Message" placeholder="Write a message…" maxLength={1000} value={text} onChange={(event) => setText(event.target.value)} />
               <button type="submit" className="ui-btn">Send</button>

@@ -4,12 +4,14 @@ import type { Activity, Chat, Doc, Message, Note, Project, State, Status, Task }
 
 export const SESSION_KEY = "taskify-session"
 
-export type TaskFields = Pick<Task, "title" | "description" | "assigneeId" | "projectId" | "due">
+export type TaskFields = Pick<Task, "title" | "description" | "assigneeId" | "projectId" | "due" | "priority">
 
 export type Action =
   | ({ type: "addTask" } & TaskFields)
-  | { type: "updateTask"; id: number; changes: Partial<TaskFields & { status: Status }> }
+  | { type: "updateTask"; id: number; changes: Partial<TaskFields & Pick<Task, "status" | "checklist">> }
   | { type: "deleteTask"; id: number }
+  | { type: "restoreTask"; task: Task }
+  | { type: "addComment"; id: number; text: string }
   | { type: "addProject"; name: string }
   | { type: "renameProject"; id: number; name: string }
   | { type: "deleteProject"; id: number }
@@ -19,9 +21,13 @@ export type Action =
   | { type: "openChat"; personId: string }
   | { type: "readChat"; id: number }
   | { type: "sendMessage"; chatId: number; text: string }
-  | { type: "addDoc"; name: string; size: number; projectId: number }
+  | { type: "addDoc"; file: File; projectId: number }
   | { type: "deleteDoc"; id: number }
+  | { type: "restoreDoc"; doc: Doc }
   | { type: "reset" }
+
+/** The server refuses anything larger. */
+export const MAX_FILE = 3 * 1024 * 1024
 
 const DOTS = ["#F472B6", "#4ADE80", "#60A5FA", "#FBBF24", "#A78BFA", "#F87171"]
 
@@ -60,6 +66,13 @@ const STATUS_VERB: Record<Status, (title: string) => string> = {
   completed: (title) => `completed “${title}”`,
 }
 
+const toBase64 = async (file: Blob) => {
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  let binary = ""
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(binary)
+}
+
 /** Rows the server has not confirmed yet get a negative id. The screen shows them but does not let you act on them. */
 export const isSaving = ({ id }: { id: number }) => id < 0
 const tempId = (rows: readonly { id: number }[]) => Math.min(0, ...rows.map((row) => row.id)) - 1
@@ -72,7 +85,7 @@ export function optimistic(state: State, action: Action, today: string): State {
     case "addTask": {
       const { type: _, ...fields } = action
       if (!fields.title.trim()) return state
-      return { ...state, tasks: [...state.tasks, { ...fields, id: tempId(state.tasks), status: "pending" }] }
+      return { ...state, tasks: [...state.tasks, { ...fields, id: tempId(state.tasks), status: "pending", checklist: [], comments: [] }] }
     }
     case "updateTask":
       return {
@@ -84,6 +97,11 @@ export function optimistic(state: State, action: Action, today: string): State {
       }
     case "deleteTask":
       return { ...state, tasks: without(state.tasks, action.id) }
+    case "restoreTask":
+      return { ...state, tasks: [...without(state.tasks, action.task.id), action.task] }
+    case "addComment":
+      if (!action.text.trim()) return state
+      return { ...state, tasks: edit(state.tasks, action.id, (task) => ({ ...task, comments: [...task.comments, { author: "me", text: action.text.trim(), at: "" }] })) }
     case "renameProject":
       return { ...state, projects: edit(state.projects, action.id, (project) => ({ ...project, name: action.name.trim() || project.name })) }
     case "deleteProject":
@@ -119,6 +137,8 @@ export function optimistic(state: State, action: Action, today: string): State {
     }
     case "deleteDoc":
       return { ...state, docs: without(state.docs, action.id) }
+    case "restoreDoc":
+      return { ...state, docs: [action.doc, ...without(state.docs, action.doc.id)] }
     case "addProject":
     case "addDoc":
     case "reset":
@@ -126,7 +146,7 @@ export function optimistic(state: State, action: Action, today: string): State {
   }
 }
 
-export function createClient({ base, fetch: request, storage, now }: Options) {
+export function createClient({ base, fetch: fetcher, storage, now }: Options) {
   // Kept here as well so a browser that blocks storage still works for the visit.
   let session: Session | null = null
   let starting: Promise<ApiState> | null = null
@@ -152,19 +172,22 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
     }
   }
 
-  async function send<T>(method: string, path: string, token: string | null, body?: unknown): Promise<T> {
+  async function request(method: string, path: string, token: string | null, body?: unknown): Promise<Response> {
     if (!base) throw new Error("NEXT_PUBLIC_API_URL is not set")
+    const json = body ? JSON.stringify(body) : undefined
+    const large = json !== undefined && json.length > 15_000
     let response: Response
     try {
-      response = await request(`${base.replace(/\/$/, "")}${path}`, {
+      response = await fetcher(`${base.replace(/\/$/, "")}${path}`, {
         method,
         // Without a token there are no custom headers at all, which spares the browser a
         // permission request (CORS preflight) on the very first call.
         headers: token ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } : {},
-        body: body ? JSON.stringify(body) : undefined,
+        body: json,
         // A change still reaches the server when the visitor leaves the page right after making it.
-        keepalive: method !== "GET",
-        signal: AbortSignal.timeout(15_000),
+        // Browsers refuse that for a large body, so an uploaded file needs the page to stay open.
+        keepalive: method !== "GET" && !large,
+        signal: AbortSignal.timeout(large ? 90_000 : 15_000),
       })
     } catch (error) {
       console.error(`Taskify: ${method} ${path} failed`, error)
@@ -174,12 +197,21 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
       forget()
       throw new Expired()
     }
-    const data: unknown = await response.json().catch(() => null)
-    if (!response.ok || data === null) {
-      const reason = (data as { error?: string } | null)?.error ?? `status ${response.status}`
-      throw new Error(`The server said: ${reason}.`)
+    if (!response.ok) {
+      const data = (await response.json().catch(() => null)) as { error?: string } | null
+      throw new Error(`The server said: ${data?.error ?? `status ${response.status}`}.`)
     }
-    return data as T
+    return response
+  }
+
+  async function send<T>(method: string, path: string, token: string | null, body?: unknown): Promise<T> {
+    const response = await request(method, path, token, body)
+    try {
+      return (await response.json()) as T
+    } catch (error) {
+      console.error(`Taskify: ${method} ${path} did not answer with JSON`, error)
+      throw new Error("The server's answer could not be read.")
+    }
   }
 
   async function start(): Promise<ApiState> {
@@ -212,14 +244,13 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
     return starting
   }
 
-  async function call(method: string, path: string, body?: unknown) {
+  function token(): string {
     const current = active()
-    if (!current) {
-      forget()
-      throw new Expired()
-    }
-    await send(method, path, current.token, body)
+    if (current) return current.token
+    forget()
+    throw new Expired()
   }
+  const call = async (method: string, path: string, body?: unknown) => void (await send(method, path, token(), body))
   const note = (message: string) => call("POST", "/notifications", { message })
 
   function toState({ tasks, notes, projects, chats, documents, notifications }: ApiState): State {
@@ -240,13 +271,15 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
   return {
     load: async (): Promise<State> => toState(await read()),
 
+    contents: async (docId: number): Promise<Blob> => (await request("GET", `/documents/${docId}/contents`, token())).blob(),
+
     /** Sends one change. Resolves to false when there was nothing to send. */
     async perform(action: Action, state: State): Promise<boolean> {
       switch (action.type) {
         case "addTask": {
           const title = action.title.trim()
           if (!title) return false
-          await call("POST", "/tasks", { title, description: action.description.trim(), assignee: action.assigneeId, projectId: action.projectId, due: action.due })
+          await call("POST", "/tasks", { title, description: action.description.trim(), assignee: action.assigneeId, projectId: action.projectId, due: action.due, priority: action.priority })
           await note(`added “${title}”`)
           return true
         }
@@ -256,7 +289,8 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
           const { assigneeId, ...changes } = action.changes
           await call("PUT", `/tasks/${task.id}`, { ...changes, ...(assigneeId ? { assignee: assigneeId } : {}), today: toISO(now()) })
           const title = changes.title?.trim() ?? task.title
-          await note(changes.status && changes.status !== task.status ? STATUS_VERB[changes.status](title) : `edited “${title}”`)
+          // Ticking the checklist is not worth a line in the activity list.
+          if (Object.keys(action.changes).join() !== "checklist") await note(changes.status && changes.status !== task.status ? STATUS_VERB[changes.status](title) : `edited “${title}”`)
           return true
         }
         case "deleteTask": {
@@ -264,6 +298,18 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
           if (!task) return false
           await call("DELETE", `/tasks/${task.id}`)
           await note(`deleted “${task.title}”`)
+          return true
+        }
+        case "restoreTask":
+          await call("POST", `/tasks/${action.task.id}/restore`)
+          await note(`restored “${action.task.title}”`)
+          return true
+        case "addComment": {
+          const text = action.text.trim()
+          const task = state.tasks.find((t) => t.id === action.id)
+          if (!text || !task) return false
+          await call("POST", `/tasks/${task.id}/comments`, { text })
+          await note(`commented on “${task.title}”`)
           return true
         }
         case "addProject": {
@@ -312,11 +358,14 @@ export function createClient({ base, fetch: request, storage, now }: Options) {
           return true
         }
         case "addDoc":
-          await call("POST", "/documents", { name: action.name, size: action.size, projectId: action.projectId, added: toISO(now()) })
-          await note(`added ${action.name}`)
+          await call("POST", "/documents", { name: action.file.name, contents: await toBase64(action.file), projectId: action.projectId, added: toISO(now()) })
+          await note(`added ${action.file.name}`)
           return true
         case "deleteDoc":
           await call("DELETE", `/documents/${action.id}`)
+          return true
+        case "restoreDoc":
+          await call("POST", `/documents/${action.doc.id}/restore`)
           return true
         case "reset":
           forget()

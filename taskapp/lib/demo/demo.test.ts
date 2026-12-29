@@ -2,14 +2,14 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 import { createClient, isSaving, optimistic, SESSION_KEY } from "./api.ts"
 import { addDays, dueLabel, toISO } from "./dates.ts"
-import { isInRange, progress, stats } from "./selectors.ts"
-import type { State, Status } from "./types.ts"
+import { isInRange, matches, progress, sorted, stats } from "./selectors.ts"
+import type { Priority, State, Status } from "./types.ts"
 
 const now = new Date(2026, 11, 29, 10, 0) // Tuesday
 const today = toISO(now)
 
 const task = (id: number, projectId: number, status: Status, due: number, completedAt?: string) =>
-  ({ id, projectId, status, title: `task ${id}`, description: "", assigneeId: "me", due: addDays(today, due), ...(completedAt ? { completedAt } : {}) })
+  ({ id, projectId, status, title: `task ${id}`, description: "", assigneeId: "me", due: addDays(today, due), priority: "medium" as Priority, checklist: [], comments: [], ...(completedAt ? { completedAt } : {}) })
 
 const state: State = {
   projects: [{ id: 1, name: "One", dot: "#000000" }],
@@ -47,7 +47,7 @@ test("a change shows at once without touching the confirmed state", () => {
 })
 
 test("rows waiting for the server get distinct temporary ids", () => {
-  const add = { type: "addTask", title: "x", description: "", assigneeId: "me", projectId: 1, due: today } as const
+  const add = { type: "addTask", title: "x", description: "", assigneeId: "me", projectId: 1, due: today, priority: "low" } as const
   const twice = optimistic(optimistic(state, add, today), add, today)
   assert.deepEqual(twice.tasks.slice(3).map((t) => [t.id, isSaving(t)]), [[-1, true], [-2, true]])
 })
@@ -55,6 +55,25 @@ test("rows waiting for the server get distinct temporary ids", () => {
 test("deleting a project hides its tasks and files", () => {
   const after = optimistic(state, { type: "deleteProject", id: 1 }, today)
   assert.deepEqual([after.projects, after.tasks, after.docs], [[], [], []])
+})
+
+test("filters combine, and high priority comes first when asked", () => {
+  const rows = [{ ...task(1, 1, "pending", 0), priority: "low" as const }, { ...task(2, 1, "pending", 5), priority: "high" as const, assigneeId: "lg" }, { ...task(3, 1, "completed", 0), priority: "high" as const }]
+  const any = { person: "", status: "", priority: "" }
+  const ids = (filters: Parameters<typeof matches>[1]) => rows.filter((t) => matches(t, filters)).map((t) => t.id)
+  assert.deepEqual(ids(any), [1, 2, 3])
+  assert.deepEqual(ids({ ...any, priority: "high" }), [2, 3])
+  assert.deepEqual(ids({ person: "lg", status: "pending", priority: "high" }), [2])
+  assert.deepEqual(sorted(rows).map((t) => t.id), [1, 2, 3])
+  assert.deepEqual(sorted(rows, "priority").map((t) => t.id), [2, 1, 3])
+})
+
+test("a deleted task comes back as it was, once", () => {
+  const [first] = state.tasks
+  const gone = optimistic(state, { type: "deleteTask", id: 1 }, today)
+  const back = optimistic(gone, { type: "restoreTask", task: first }, today)
+  assert.deepEqual(back.tasks.filter((t) => t.id === 1), [first])
+  assert.equal(optimistic(state, { type: "restoreTask", task: first }, today).tasks.length, 3)
 })
 
 function server(handler: (method: string, path: string, auth: string | undefined) => [number, unknown]) {
@@ -117,6 +136,23 @@ test("an edit sends only what changed, under the server's names", async () => {
   await client.perform({ type: "updateTask", id: 1, changes: { assigneeId: "lg", status: "in-progress" } }, state)
   assert.deepEqual(calls, ["PUT /tasks/1", "POST /notifications"])
   assert.deepEqual(bodies, [{ assignee: "lg", status: "in-progress", today }, { message: "moved “task 1” to In Progress" }])
+})
+
+test("a file is sent whole and read back without being parsed", async () => {
+  const { client, calls, store, bodies } = server((_, path) => (path.endsWith("/contents") ? [200, "raw"] : [201, {}]))
+  store.set(SESSION_KEY, JSON.stringify(session("a")))
+  const bytes = new Uint8Array(20_000).fill(200)
+  await client.perform({ type: "addDoc", file: new File([bytes], "a.bin"), projectId: 1 }, state)
+  assert.deepEqual(Buffer.from((bodies[0] as { contents: string }).contents, "base64"), Buffer.from(bytes))
+  assert.equal(await (await client.contents(3)).text(), '"raw"')
+  assert.deepEqual(calls, ["POST /documents", "POST /notifications", "GET /documents/3/contents"])
+})
+
+test("ticking a step is saved but not announced", async () => {
+  const { client, calls, store } = server(() => [200, {}])
+  store.set(SESSION_KEY, JSON.stringify(session("a")))
+  await client.perform({ type: "updateTask", id: 1, changes: { checklist: [{ text: "x", done: true }] } }, state)
+  assert.deepEqual(calls, ["PUT /tasks/1"])
 })
 
 test("server errors are reported, never replaced by sample data", async () => {

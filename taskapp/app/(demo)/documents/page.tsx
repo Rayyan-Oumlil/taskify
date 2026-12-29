@@ -3,6 +3,7 @@
 import { FileText } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useState } from "react"
+import { DocPreview } from "@/components/demo/doc-preview"
 import { UploadForm } from "@/components/demo/forms"
 import { Modal } from "@/components/demo/modal"
 import { useStore } from "@/components/demo/store"
@@ -64,7 +65,7 @@ export default function DocumentsPage() {
       {opened && (
         <Modal title={opened.name} onClose={close}>
           <p className="break-words">{personById(opened.ownerId).name} · {size(opened.size)} · added {added(opened.added)} · {projectName(opened.projectId)}</p>
-          <p className="ui-sub">This demo lists files but doesn&apos;t store their contents, so there is nothing to preview.</p>
+          {opened.stored ? <DocPreview key={opened.id} doc={opened} /> : <p className="ui-sub">Only the name of this older file was kept, so there is nothing to open.</p>}
           <button type="button" className="ui-ghost self-start text-red-700" onClick={() => {
             dispatch({ type: "deleteDoc", id: opened.id })
             close()

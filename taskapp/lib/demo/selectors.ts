@@ -1,5 +1,5 @@
 import { addDays, mondayOf } from "./dates.ts"
-import type { State, Task } from "./types.ts"
+import type { Priority, State, Task } from "./types.ts"
 
 export type Range = "week" | "lastWeek" | "month" | "all"
 
@@ -32,6 +32,19 @@ export function isInRange(task: Pick<Task, "due" | "status">, range: Range, toda
   }
 }
 
-/** Open tasks first, then by due date. */
-export const sorted = (tasks: readonly Task[]) =>
-  [...tasks].sort((a, b) => Number(isDone(a)) - Number(isDone(b)) || a.due.localeCompare(b.due))
+export type Sort = "due" | "priority" | "title"
+
+const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 }
+
+/** Open tasks first, then by due date or the chosen order. */
+export const sorted = (tasks: readonly Task[], by: Sort = "due") =>
+  [...tasks].sort((a, b) =>
+    Number(isDone(a)) - Number(isDone(b)) ||
+    (by === "priority" ? RANK[a.priority] - RANK[b.priority] : by === "title" ? a.title.localeCompare(b.title) : 0) ||
+    a.due.localeCompare(b.due))
+
+/** An empty value means "any". */
+export interface Filters { person: string; status: string; priority: string }
+
+export const matches = (task: Task, { person, status, priority }: Filters) =>
+  (!person || task.assigneeId === person) && (!status || task.status === status) && (!priority || task.priority === priority)

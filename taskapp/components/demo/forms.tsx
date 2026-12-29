@@ -3,10 +3,11 @@
 import { useState, type FormEvent } from "react"
 import { addDays } from "@/lib/demo/dates"
 import { ME, TEAM } from "@/lib/demo/people"
-import type { Project, Status, Task } from "@/lib/demo/types"
+import { MAX_FILE } from "@/lib/demo/api"
+import type { Priority, Project, Status, Task } from "@/lib/demo/types"
 import { Actions, Field, Modal } from "./modal"
 import { useStore } from "./store"
-import { STATUS } from "./task-row"
+import { PRIORITY, STATUS } from "./task-row"
 
 const read = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault()
@@ -14,6 +15,7 @@ const read = (event: FormEvent<HTMLFormElement>) => {
   return (name: string) => String(data.get(name) ?? "")
 }
 
+const PRIORITIES = Object.entries(PRIORITY) as [Priority, (typeof PRIORITY)[Priority]][]
 const STATUSES = Object.entries(STATUS) as [Status, (typeof STATUS)[Status]][]
 
 /** Creates a task, or edits the one it is given. */
@@ -24,7 +26,7 @@ export function TaskForm({ task, projectId, onClose, onSaved }: { task?: Task; p
     <Modal title={task ? "Edit task" : "New task"} onClose={onClose}>
       <form className="flex flex-col gap-3.5" onSubmit={(event) => {
         const value = read(event)
-        const fields = { title: value("title").trim(), description: value("description").trim(), assigneeId: value("assignee"), projectId: Number(value("project")), due: value("due") }
+        const fields = { title: value("title").trim(), description: value("description").trim(), assigneeId: value("assignee"), projectId: Number(value("project")), due: value("due"), priority: value("priority") as Priority }
         if (task) dispatch({ type: "updateTask", id: task.id, changes: { ...fields, status: value("status") as Status } })
         else dispatch({ type: "addTask", ...fields })
         onSaved?.(fields.due)
@@ -40,6 +42,9 @@ export function TaskForm({ task, projectId, onClose, onSaved }: { task?: Task; p
             <select className="ui-field" name="project" defaultValue={task?.projectId ?? projectId ?? state.projects[0].id}>{state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           </Field>
           <Field label="Due"><input className="ui-field" type="date" name="due" required defaultValue={task?.due ?? today} min={addDays(today, -730)} max={addDays(today, 730)} /></Field>
+          <Field label="Priority">
+            <select className="ui-field" name="priority" defaultValue={task?.priority ?? "medium"}>{PRIORITIES.map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>
+          </Field>
           {task && (
             <Field label="Status">
               <select className="ui-field" name="status" defaultValue={task.status}>{STATUSES.map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}</select>
@@ -122,23 +127,32 @@ export function NewNoteForm({ onClose }: { onClose: () => void }) {
 
 export function UploadForm({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useStore()
+  const [problem, setProblem] = useState("")
+  const [sending, setSending] = useState(false)
   if (state.projects.length === 0) return <NewProjectForm title="Create a project first" onClose={onClose} />
   return (
     <Modal title="Upload a file" onClose={onClose}>
-      <form className="flex flex-col gap-3.5" onSubmit={(event) => {
+      <form className="flex flex-col gap-3.5" onSubmit={async (event) => {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
         const file = data.get("file")
         if (!(file instanceof File) || !file.name) return
-        dispatch({ type: "addDoc", name: file.name, size: file.size, projectId: Number(data.get("project")) })
-        onClose()
+        if (file.size === 0) return setProblem("This file is empty.")
+        if (file.size > MAX_FILE) return setProblem("This file is larger than 3 MB.")
+        setProblem("")
+        setSending(true)
+        const saved = await dispatch({ type: "addDoc", file, projectId: Number(data.get("project")) })
+        setSending(false)
+        if (saved) onClose()
+        else setProblem("The file was not saved. Please try again.")
       }}>
         <Field label="File"><input className="ui-field py-2" type="file" name="file" required /></Field>
         <Field label="Project">
           <select className="ui-field" name="project">{state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         </Field>
-        <p className="ui-sub">Your file stays on your computer. The demo only keeps its name and size.</p>
-        <Actions submit="Add file" onCancel={onClose} />
+        <p className="ui-sub">Up to 3 MB. Only this workspace can open it, and it is deleted with the workspace after a week.</p>
+        {problem && <p role="alert" className="font-medium text-red-700">{problem}</p>}
+        <Actions submit={sending ? "Uploading…" : "Upload"} busy={sending} onCancel={onClose} />
       </form>
     </Modal>
   )

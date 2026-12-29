@@ -34,11 +34,11 @@ export function Field({ label, children }: { label: string; children: ReactNode 
   return <label className="flex flex-col gap-1.5 font-medium">{label}{children}</label>
 }
 
-export function Actions({ submit, onCancel }: { submit: string; onCancel: () => void }) {
+export function Actions({ submit, onCancel, busy = false }: { submit: string; onCancel: () => void; busy?: boolean }) {
   return (
     <div className="flex justify-end gap-2">
       <button type="button" className="ui-ghost" onClick={onCancel}>Cancel</button>
-      <button type="submit" className="ui-btn">{submit}</button>
+      <button type="submit" className="ui-btn" disabled={busy}>{submit}</button>
     </div>
   )
 }

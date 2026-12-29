@@ -1,6 +1,6 @@
 "use client"
 
-import { Bell, Search as SearchIcon } from "lucide-react"
+import { Bell, Search as SearchIcon, X } from "lucide-react"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import { ME } from "@/lib/demo/people"
@@ -14,7 +14,7 @@ import { useStore } from "./store"
 import { Avatar } from "./ui"
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { state, dispatch, error, clearError } = useStore()
+  const { state, dispatch, error, clearError, undo } = useStore()
   const [dialog, setDialog] = useState<"project" | "reset" | "activity" | null>(null)
   const [searching, setSearching] = useState(false)
 
@@ -65,6 +65,14 @@ export function Shell({ children }: { children: ReactNode }) {
       )}
       <div className="text-xs text-gray-600 md:hidden">{sample}</div>
       {children}
+
+      {undo && (
+        <div role="status" className="fixed inset-x-3 bottom-20 z-50 mx-auto flex max-w-md items-center gap-2 rounded-lg bg-gray-900 py-2 pl-4 pr-2 text-sm text-white shadow-2xl md:bottom-6">
+          <span className="min-w-0 flex-1 truncate">{undo.text}</span>
+          <button type="button" className="min-h-10 rounded-md px-3 font-semibold text-blue-300 hover:bg-gray-800" onClick={undo.run}>Undo</button>
+          <button type="button" className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-gray-800" aria-label="Close" onClick={undo.close}><X className="h-4 w-4" aria-hidden /></button>
+        </div>
+      )}
 
       {dialog === "project" && <NewProjectForm onClose={() => setDialog(null)} />}
       {dialog === "reset" && (

@@ -6,7 +6,7 @@ A full-stack distributed task management system built with Go microservices back
 
 ![A walk through the demo: the first page, tasks, projects, people, chats and documents](docs/demo.gif)
 
-| First page | My Task |
+| First page | Tasks |
 | --- | --- |
 | ![The first page](docs/landing.png) | ![The task view, with sample data](docs/screenshot.png) |
 
@@ -28,7 +28,7 @@ The user and team services (`cmd/user-service`, `cmd/team-service`) are in the r
 
 ### Demo workspaces
 
-- `POST /session` creates a workspace, has each service fill it with sample data and returns a token signed with `DEMO_TOKEN_SECRET`, valid for 7 days.
+- `POST /session` creates a workspace, has each service fill it with sample data and returns that data with a token signed with `DEMO_TOKEN_SECRET`, valid for 7 days.
 - Every other route needs that token. The gateway turns it into an `X-Workspace-ID` header, drops whatever the client sent, and every query filters on it.
 - Data older than 8 days is deleted. Each workspace has row limits, and new sessions are rate limited.
 
@@ -102,10 +102,11 @@ Everything goes through the gateway. All routes but the first two need `Authoriz
 | Route | Purpose |
 | --- | --- |
 | `GET /health` | Health check |
-| `POST /session` `{"today":"2026-12-29"}` | New demo workspace and token |
+| `POST /session` `{"today":"2026-12-29"}` | New demo workspace: its token and data |
+| `GET /state` | Everything the web app shows, in one answer |
 | `GET POST /tasks`, `PUT DELETE /tasks/:id` | Tasks, with assignee, project and due date |
-| `GET POST /notes`, `PUT /notes/:id` | Notes |
-| `GET POST /projects` | Projects |
+| `GET POST /notes`, `PUT DELETE /notes/:id` | Notes |
+| `GET POST /projects`, `PUT DELETE /projects/:id` | Projects. Deleting one deletes its tasks and documents |
 | `GET POST /chats`, `POST /chats/:id/messages`, `PUT /chats/:id/read` | Chats |
 | `GET POST /documents`, `DELETE /documents/:id` | File metadata, never contents |
 | `GET POST /notifications` | Activity feed |

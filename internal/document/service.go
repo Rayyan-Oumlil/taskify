@@ -34,6 +34,11 @@ func (s *Service) Create(workspace string, d Document) (Document, error) {
 
 func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
 
+// DeleteProject removes every document of a project.
+func (s *Service) DeleteProject(workspace string, projectID int) error {
+	return s.repo.DeleteProject(workspace, projectID)
+}
+
 // Seed adds the sample files. Project ids: event planning, breakfast plan, website redesign.
 func (s *Service) Seed(workspace string, req demo.SeedRequest) error {
 	today, err := demo.Date("today", req.Today)

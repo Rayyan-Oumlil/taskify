@@ -20,10 +20,16 @@ type Note struct {
 	Done  bool   `json:"done"`
 }
 
-// UpdateTaskRequest changes a task's status. Today is the visitor's date.
+// UpdateTaskRequest changes the fields it names and leaves the others alone. Today is the
+// visitor's date, needed when the status changes.
 type UpdateTaskRequest struct {
-	Status string `json:"status"`
-	Today  string `json:"today"`
+	Title       *string `json:"title"`
+	Description *string `json:"description"`
+	Assignee    *string `json:"assignee"`
+	ProjectID   *int    `json:"projectId"`
+	Due         *string `json:"due"`
+	Status      *string `json:"status"`
+	Today       string  `json:"today"`
 }
 
 // UpdateNoteRequest ticks or unticks a note.

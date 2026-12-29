@@ -18,6 +18,7 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api.GET("/documents", h.list)
 	api.POST("/documents", h.create)
 	api.DELETE("/documents/:id", h.delete)
+	api.DELETE("/internal/projects/:id", h.deleteProject)
 	api.POST("/internal/seed", h.seed)
 }
 
@@ -51,6 +52,19 @@ func (h *Handler) delete(c *gin.Context) {
 		return
 	}
 	if err := h.service.Delete(demo.Workspace(c), id); err != nil {
+		demo.Fail(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{})
+}
+
+func (h *Handler) deleteProject(c *gin.Context) {
+	id, err := strconv.Atoi(c.Param("id"))
+	if err != nil {
+		demo.Fail(c, demo.Invalid("invalid id"))
+		return
+	}
+	if err := h.service.DeleteProject(demo.Workspace(c), id); err != nil {
 		demo.Fail(c, err)
 		return
 	}

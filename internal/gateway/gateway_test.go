@@ -1,10 +1,12 @@
 package gateway
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,11 +19,26 @@ import (
 var secret = []byte("0123456789abcdef0123456789abcdef")
 
 func setup(t *testing.T) (*gin.Engine, *http.Header) {
+	r, seen, _ := setupCalls(t, "")
+	return r, seen
+}
+
+// setupCalls also records the calls the services receive. Calls to broken answer 500.
+func setupCalls(t *testing.T, broken string) (*gin.Engine, *http.Header, func() []string) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	seen := &http.Header{}
+	var mu sync.Mutex
+	var calls []string
 	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		*seen = r.Header.Clone()
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		if r.URL.Path == broken {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/internal/seed") {
 			_, _ = io.WriteString(w, `{"ids":[1,2,3]}`)
 			return
@@ -35,7 +52,11 @@ func setup(t *testing.T) (*gin.Engine, *http.Header) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return router, seen
+	return router, seen, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), calls...)
+	}
 }
 
 func call(r *gin.Engine, method, path, token, body string, headers ...string) *httptest.ResponseRecorder {
@@ -76,7 +97,7 @@ func TestToken(t *testing.T) {
 
 func TestEverythingNeedsASession(t *testing.T) {
 	r, _ := setup(t)
-	for _, path := range []string{"/tasks", "/projects", "/chats", "/documents", "/notes", "/notifications"} {
+	for _, path := range []string{"/tasks", "/projects", "/chats", "/documents", "/notes", "/notifications", "/state"} {
 		if w := call(r, http.MethodGet, path, "", ""); w.Code != http.StatusUnauthorized {
 			t.Errorf("%s without token: %d", path, w.Code)
 		}
@@ -123,5 +144,54 @@ func TestSessionIsRateLimited(t *testing.T) {
 	}
 	if w := call(r, http.MethodPost, "/session", "", `{"today":"1999-01-01"}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("old date: %d", w.Code)
+	}
+}
+
+func TestStateComesInOneAnswer(t *testing.T) {
+	r, _ := setup(t)
+	names := []string{"tasks", "notes", "projects", "chats", "documents", "notifications"}
+
+	var state map[string][]any
+	w := call(r, http.MethodGet, "/state", valid(), "")
+	if err := json.Unmarshal(w.Body.Bytes(), &state); err != nil || w.Code != http.StatusOK || len(state) != len(names) {
+		t.Fatalf("%d %s %v", w.Code, w.Body, err)
+	}
+	var session struct {
+		Token string
+		State map[string][]any
+	}
+	w = call(r, http.MethodPost, "/session", "", `{"today":"`+time.Now().Format("2006-01-02")+`"}`)
+	if err := json.Unmarshal(w.Body.Bytes(), &session); err != nil || session.Token == "" {
+		t.Fatalf("%d %s %v", w.Code, w.Body, err)
+	}
+	for _, name := range names {
+		if session.State[name] == nil {
+			t.Errorf("session has no %s", name)
+		}
+	}
+}
+
+func TestStateFailsWhenAServiceIsDown(t *testing.T) {
+	r, _, _ := setupCalls(t, "/chats")
+	if w := call(r, http.MethodGet, "/state", valid(), ""); w.Code != http.StatusBadGateway {
+		t.Fatalf("got %d %s", w.Code, w.Body)
+	}
+}
+
+func TestDeletingAProjectClearsItsRowsFirst(t *testing.T) {
+	r, _, calls := setupCalls(t, "")
+	if w := call(r, http.MethodDelete, "/projects/7", valid(), ""); w.Code != http.StatusOK {
+		t.Fatalf("got %d", w.Code)
+	}
+	if got := strings.Join(calls(), ","); got != "DELETE /internal/projects/7,DELETE /internal/projects/7,DELETE /projects/7" {
+		t.Fatalf("calls: %s", got)
+	}
+
+	r, _, calls = setupCalls(t, "/internal/projects/7")
+	if w := call(r, http.MethodDelete, "/projects/7", valid(), ""); w.Code != http.StatusInternalServerError || len(calls()) != 1 {
+		t.Fatalf("after a failure: %d, %v", w.Code, calls())
+	}
+	if w := call(r, http.MethodDelete, "/projects/x", valid(), ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("bad id: %d", w.Code)
 	}
 }

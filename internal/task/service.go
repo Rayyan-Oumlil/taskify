@@ -25,18 +25,44 @@ func (s *Service) Create(workspace string, t Task) (Task, error) {
 }
 
 func (s *Service) Update(workspace string, id int, req UpdateTaskRequest) error {
-	completedOn := ""
-	switch req.Status {
-	case "pending", "in-progress":
-	case "completed":
-		if _, err := demo.Date("today", req.Today); err != nil {
-			return err
-		}
-		completedOn = req.Today
-	default:
-		return demo.Invalid("unknown status")
+	t, err := s.repo.Get(workspace, id)
+	if err != nil {
+		return err
 	}
-	return s.repo.SetStatus(workspace, id, req.Status, completedOn)
+	if t, err = apply(t, req); err != nil {
+		return err
+	}
+	return s.repo.Update(workspace, t)
+}
+
+// apply returns the task with the requested changes, checked.
+func apply(t Task, req UpdateTaskRequest) (Task, error) {
+	set(&t.Title, req.Title)
+	set(&t.Description, req.Description)
+	set(&t.Assignee, req.Assignee)
+	set(&t.ProjectID, req.ProjectID)
+	set(&t.Due, req.Due)
+	if req.Status != nil && *req.Status != t.Status {
+		switch *req.Status {
+		case "pending", "in-progress":
+			t.CompletedOn = ""
+		case "completed":
+			if _, err := demo.Date("today", req.Today); err != nil {
+				return Task{}, err
+			}
+			t.CompletedOn = req.Today
+		default:
+			return Task{}, demo.Invalid("unknown status")
+		}
+		t.Status = *req.Status
+	}
+	return validate(t)
+}
+
+func set[T any](field *T, value *T) {
+	if value != nil {
+		*field = *value
+	}
 }
 
 func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
@@ -57,6 +83,13 @@ func (s *Service) CreateNote(workspace string, n Note) (Note, error) {
 
 func (s *Service) SetNoteDone(workspace string, id int, done bool) error {
 	return s.repo.SetNoteDone(workspace, id, done)
+}
+
+func (s *Service) DeleteNote(workspace string, id int) error { return s.repo.DeleteNote(workspace, id) }
+
+// DeleteProject removes every task of a project.
+func (s *Service) DeleteProject(workspace string, projectID int) error {
+	return s.repo.DeleteProject(workspace, projectID)
 }
 
 func (s *Service) room(table, workspace string, max int) error {

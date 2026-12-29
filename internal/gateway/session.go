@@ -68,6 +68,13 @@ func (g *gateway) createSession(c *gin.Context) {
 		return
 	}
 
+	// The sample data is returned right away, which saves a first visit a second round trip.
+	state, err := g.readState(c, workspace)
+	if err != nil {
+		log.Printf("state: %v", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "could not set up the demo"})
+		return
+	}
 	expires := g.now().Add(SessionTTL)
-	c.JSON(http.StatusCreated, gin.H{"token": signToken(g.secret, workspace, expires), "expiresAt": expires.UnixMilli()})
+	c.JSON(http.StatusCreated, gin.H{"token": signToken(g.secret, workspace, expires), "expiresAt": expires.UnixMilli(), "state": state})
 }

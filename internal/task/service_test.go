@@ -19,3 +19,31 @@ func TestValidate(t *testing.T) {
 		}
 	}
 }
+
+func TestApply(t *testing.T) {
+	str := func(s string) *string { return &s }
+	open := Task{ID: 1, Title: "Ship", Description: "d", Assignee: "me", ProjectID: 1, Due: "2026-12-29", Status: "pending"}
+
+	done, err := apply(open, UpdateTaskRequest{Status: str("completed"), Today: "2026-12-30"})
+	if err != nil || done.CompletedOn != "2026-12-30" || done.Title != "Ship" {
+		t.Fatalf("complete: %+v %v", done, err)
+	}
+	renamed, err := apply(done, UpdateTaskRequest{Title: str(" Ship it "), Status: str("completed")})
+	if err != nil || renamed.Title != "Ship it" || renamed.CompletedOn != "2026-12-30" {
+		t.Fatalf("an edit must keep the completion date: %+v %v", renamed, err)
+	}
+	started, err := apply(done, UpdateTaskRequest{Status: str("in-progress")})
+	if err != nil || started.CompletedOn != "" {
+		t.Fatalf("reopen: %+v %v", started, err)
+	}
+	for name, bad := range map[string]UpdateTaskRequest{
+		"blank title":         {Title: str(" ")},
+		"bad date":            {Due: str("soon")},
+		"unknown status":      {Status: str("paused")},
+		"completed, no today": {Status: str("completed")},
+	} {
+		if _, err := apply(open, bad); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

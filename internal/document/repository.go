@@ -46,6 +46,11 @@ func (r *Repository) Delete(workspace string, id int) error {
 	return err
 }
 
+func (r *Repository) DeleteProject(workspace string, projectID int) error {
+	_, err := database.DB.Exec(`DELETE FROM documents WHERE project_id = $1 AND workspace = $2`, projectID, workspace)
+	return err
+}
+
 // DeleteExpired removes abandoned demo workspaces.
 func (r *Repository) DeleteExpired() error {
 	_, err := database.DB.Exec(`DELETE FROM documents WHERE workspace <> '' AND created_at < NOW() - INTERVAL '` + demo.Retention + `'`)

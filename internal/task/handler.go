@@ -22,6 +22,8 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 	api.GET("/notes", h.listNotes)
 	api.POST("/notes", h.createNote)
 	api.PUT("/notes/:id", h.updateNote)
+	api.DELETE("/notes/:id", h.deleteNote)
+	api.DELETE("/internal/projects/:id", h.deleteProject)
 	api.POST("/internal/seed", h.seed)
 }
 
@@ -75,6 +77,18 @@ func (h *Handler) updateNote(c *gin.Context) {
 		return
 	}
 	respond(c, http.StatusOK, gin.H{}, h.service.SetNoteDone(demo.Workspace(c), id, req.Done))
+}
+
+func (h *Handler) deleteNote(c *gin.Context) {
+	if id, ok := id(c); ok {
+		respond(c, http.StatusOK, gin.H{}, h.service.DeleteNote(demo.Workspace(c), id))
+	}
+}
+
+func (h *Handler) deleteProject(c *gin.Context) {
+	if id, ok := id(c); ok {
+		respond(c, http.StatusOK, gin.H{}, h.service.DeleteProject(demo.Workspace(c), id))
+	}
 }
 
 func (h *Handler) seed(c *gin.Context) {

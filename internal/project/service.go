@@ -34,6 +34,18 @@ func (s *Service) Create(workspace string, p Project) (Project, error) {
 	return s.repo.Create(workspace, p)
 }
 
+// Rename changes a project's name.
+func (s *Service) Rename(workspace string, id int, name string) error {
+	name, err := demo.Text("name", name, 60, true)
+	if err != nil {
+		return err
+	}
+	return s.repo.Rename(workspace, id, name)
+}
+
+// Delete removes a project. The gateway removes its tasks and documents first.
+func (s *Service) Delete(workspace string, id int) error { return s.repo.Delete(workspace, id) }
+
 // Seed creates the sample projects and returns their ids, in a fixed order.
 func (s *Service) Seed(workspace string) ([]int, error) {
 	if err := s.repo.DeleteExpired(); err != nil {

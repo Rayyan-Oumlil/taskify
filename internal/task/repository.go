@@ -2,6 +2,7 @@ package task
 
 import (
 	"database/sql"
+	"errors"
 
 	"taskapp/pkg/database"
 	"taskapp/pkg/demo"
@@ -43,13 +44,34 @@ func (r *Repository) Create(workspace string, t Task) (Task, error) {
 	return t, err
 }
 
-func (r *Repository) SetStatus(workspace string, id int, status, completedOn string) error {
-	return changed(database.DB.Exec(`UPDATE tasks SET status = $1, completed_on = NULLIF($2, '')::date, updated_at = NOW()
-		WHERE id = $3 AND workspace = $4`, status, completedOn, id, workspace))
+func (r *Repository) Get(workspace string, id int) (t Task, err error) {
+	err = database.DB.QueryRow(`SELECT id, title, COALESCE(description, ''), status, assignee, project_id,
+		COALESCE(to_char(due, 'YYYY-MM-DD'), ''), COALESCE(to_char(completed_on, 'YYYY-MM-DD'), '')
+		FROM tasks WHERE id = $1 AND workspace = $2`, id, workspace).
+		Scan(&t.ID, &t.Title, &t.Description, &t.Status, &t.Assignee, &t.ProjectID, &t.Due, &t.CompletedOn)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Task{}, demo.ErrNotFound
+	}
+	return t, err
+}
+
+func (r *Repository) Update(workspace string, t Task) error {
+	return changed(database.DB.Exec(`UPDATE tasks SET title = $1, description = $2, status = $3, assignee = $4, project_id = $5,
+		due = $6::date, completed_on = NULLIF($7, '')::date, updated_at = NOW() WHERE id = $8 AND workspace = $9`,
+		t.Title, t.Description, t.Status, t.Assignee, t.ProjectID, t.Due, t.CompletedOn, t.ID, workspace))
 }
 
 func (r *Repository) Delete(workspace string, id int) error {
 	return changed(database.DB.Exec(`DELETE FROM tasks WHERE id = $1 AND workspace = $2`, id, workspace))
+}
+
+func (r *Repository) DeleteProject(workspace string, projectID int) error {
+	_, err := database.DB.Exec(`DELETE FROM tasks WHERE project_id = $1 AND workspace = $2`, projectID, workspace)
+	return err
+}
+
+func (r *Repository) DeleteNote(workspace string, id int) error {
+	return changed(database.DB.Exec(`DELETE FROM notes WHERE id = $1 AND workspace = $2`, id, workspace))
 }
 
 func (r *Repository) ListNotes(workspace string) ([]Note, error) {

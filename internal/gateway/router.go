@@ -47,6 +47,8 @@ func SetupRouter(cfg *config.Config, secret []byte) (*gin.Engine, error) {
 	router.POST("/session", g.createSession)
 
 	api := router.Group("/", g.authenticate)
+	api.GET("/state", g.getState)
+	api.DELETE("/projects/:id", g.deleteProject)
 	forward := func(method, path, service string) { api.Handle(method, path, g.proxy(service)) }
 	forward(http.MethodGet, "/tasks", cfg.TaskServiceURL)
 	forward(http.MethodPost, "/tasks", cfg.TaskServiceURL)
@@ -55,8 +57,10 @@ func SetupRouter(cfg *config.Config, secret []byte) (*gin.Engine, error) {
 	forward(http.MethodGet, "/notes", cfg.TaskServiceURL)
 	forward(http.MethodPost, "/notes", cfg.TaskServiceURL)
 	forward(http.MethodPut, "/notes/:id", cfg.TaskServiceURL)
+	forward(http.MethodDelete, "/notes/:id", cfg.TaskServiceURL)
 	forward(http.MethodGet, "/projects", cfg.ProjectServiceURL)
 	forward(http.MethodPost, "/projects", cfg.ProjectServiceURL)
+	forward(http.MethodPut, "/projects/:id", cfg.ProjectServiceURL)
 	forward(http.MethodGet, "/chats", cfg.ChatServiceURL)
 	forward(http.MethodPost, "/chats", cfg.ChatServiceURL)
 	forward(http.MethodPut, "/chats/:id/read", cfg.ChatServiceURL)
@@ -77,12 +81,16 @@ func cors(c *gin.Context) {
 	c.Header("Access-Control-Allow-Origin", "*")
 	c.Header("Access-Control-Allow-Headers", "Authorization, Content-Type")
 	c.Header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+	// Lets the browser skip the extra permission request before every call.
+	c.Header("Access-Control-Max-Age", "7200")
 	if c.Request.Method == http.MethodOptions {
 		c.AbortWithStatus(http.StatusNoContent)
 		return
 	}
 	c.Next()
 }
+
+func workspaceOf(c *gin.Context) string { return c.GetString(demo.Header) }
 
 func (g *gateway) authenticate(c *gin.Context) {
 	token, found := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")

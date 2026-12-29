@@ -20,7 +20,7 @@ func (g *gateway) proxy(service string) gin.HandlerFunc {
 			c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "request too large"})
 			return
 		}
-		status, response, err := g.send(c, c.Request.Method, service+c.Request.URL.Path, c.GetString(demo.Header), body)
+		status, response, err := g.send(c, c.Request.Method, service+c.Request.URL.Path, workspaceOf(c), body)
 		if err != nil {
 			log.Printf("proxy %s: %v", c.FullPath(), err)
 			c.JSON(http.StatusBadGateway, gin.H{"error": "failed to reach service"})

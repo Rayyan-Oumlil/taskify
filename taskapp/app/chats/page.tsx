@@ -122,7 +122,6 @@ export default function ChatsPage() {
                 >
                   <CardContent className="p-4">
                     <div className="flex items-center space-x-4">
-                      <div className="flex-1">
                       {chat.type === "individual" ? (
                         <Avatar className="w-12 h-12">
                           <AvatarImage src={firstParticipant.imageURL || "/placeholder.svg"} />

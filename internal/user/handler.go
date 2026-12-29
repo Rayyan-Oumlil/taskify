@@ -30,15 +30,15 @@ func (h *Handler) Register(c *gin.Context) {
 
 	// Return user with name field (not username) for frontend compatibility
 	response := gin.H{
-		"id":        user.ID,
-		"name":      user.Name,
-		"email":     user.Email,
-		"image_url": user.ImageURL,
-		"working_hours_start":   user.WorkingHoursStart,
-		"working_hours_end":     user.WorkingHoursEnd,
+		"id":                     user.ID,
+		"name":                   user.Name,
+		"email":                  user.Email,
+		"image_url":              user.ImageURL,
+		"working_hours_start":    user.WorkingHoursStart,
+		"working_hours_end":      user.WorkingHoursEnd,
 		"working_hours_timezone": user.WorkingHoursTimezone,
-		"team":      user.Team,
-		"created_at": user.CreatedAt,
+		"team":                   user.Team,
+		"created_at":             user.CreatedAt,
 	}
 	c.JSON(http.StatusCreated, response)
 }
@@ -80,15 +80,15 @@ func (h *Handler) GetUser(c *gin.Context) {
 
 	// Return user with name field (not username) for frontend compatibility
 	response := gin.H{
-		"id":        user.ID,
-		"name":      user.Name,
-		"email":     user.Email,
-		"image_url": user.ImageURL,
-		"working_hours_start":   user.WorkingHoursStart,
-		"working_hours_end":     user.WorkingHoursEnd,
+		"id":                     user.ID,
+		"name":                   user.Name,
+		"email":                  user.Email,
+		"image_url":              user.ImageURL,
+		"working_hours_start":    user.WorkingHoursStart,
+		"working_hours_end":      user.WorkingHoursEnd,
 		"working_hours_timezone": user.WorkingHoursTimezone,
-		"team":      user.Team,
-		"created_at": user.CreatedAt,
+		"team":                   user.Team,
+		"created_at":             user.CreatedAt,
 	}
 	c.JSON(http.StatusOK, response)
 }
@@ -104,15 +104,15 @@ func (h *Handler) GetAllUsers(c *gin.Context) {
 	response := make([]gin.H, len(users))
 	for i, user := range users {
 		response[i] = gin.H{
-			"id":        user.ID,
-			"name":      user.Name,
-			"email":     user.Email,
-			"image_url": user.ImageURL,
-			"working_hours_start":   user.WorkingHoursStart,
-			"working_hours_end":     user.WorkingHoursEnd,
+			"id":                     user.ID,
+			"name":                   user.Name,
+			"email":                  user.Email,
+			"image_url":              user.ImageURL,
+			"working_hours_start":    user.WorkingHoursStart,
+			"working_hours_end":      user.WorkingHoursEnd,
 			"working_hours_timezone": user.WorkingHoursTimezone,
-			"team":      user.Team,
-			"created_at": user.CreatedAt,
+			"team":                   user.Team,
+			"created_at":             user.CreatedAt,
 		}
 	}
 
@@ -125,7 +125,6 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 		api.POST("/register", h.Register)
 		api.POST("/login", h.Login)
 		api.GET("", h.GetAllUsers) // GET /users - get all users
-		api.GET("/:id", h.GetUser)  // GET /users/:id - get user by ID
+		api.GET("/:id", h.GetUser) // GET /users/:id - get user by ID
 	}
 }
-

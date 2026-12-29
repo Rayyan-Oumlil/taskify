@@ -27,17 +27,17 @@ func (s *Service) Register(req *CreateUserRequest) (*User, error) {
 	}
 
 	user := &User{
-		Username:            req.Username,
-		Name:                req.Name,
-		Email:               req.Email,
-		Password:            string(hashedPassword),
-		ImageURL:            req.ImageURL,
-		WorkingHoursStart:   req.WorkingHoursStart,
-		WorkingHoursEnd:     req.WorkingHoursEnd,
+		Username:             req.Username,
+		Name:                 req.Name,
+		Email:                req.Email,
+		Password:             string(hashedPassword),
+		ImageURL:             req.ImageURL,
+		WorkingHoursStart:    req.WorkingHoursStart,
+		WorkingHoursEnd:      req.WorkingHoursEnd,
 		WorkingHoursTimezone: req.WorkingHoursTimezone,
-		Team:                req.Team,
+		Team:                 req.Team,
 	}
-	
+
 	// If name is not provided, use username as name
 	if user.Name == "" {
 		user.Name = user.Username
@@ -78,4 +78,3 @@ func (s *Service) GetUser(id int) (*User, error) {
 func (s *Service) GetAllUsers() ([]*User, error) {
 	return s.repo.GetAll()
 }
-

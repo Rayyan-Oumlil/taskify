@@ -49,4 +49,3 @@ func Migrate(createTableSQL string) error {
 	log.Println("Migration completed successfully")
 	return nil
 }
-

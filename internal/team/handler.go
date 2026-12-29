@@ -175,4 +175,3 @@ func (h *Handler) SetupRoutes(router *gin.Engine) {
 		api.DELETE("/:id/members/:userId", h.RemoveMember)
 	}
 }
-

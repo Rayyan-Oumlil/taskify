@@ -65,4 +65,3 @@ func (s *Service) GetMembers(teamID int) ([]*TeamMember, error) {
 func (s *Service) RemoveMember(teamID int, userID int) error {
 	return s.repo.RemoveMember(teamID, userID)
 }
-

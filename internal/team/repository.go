@@ -15,7 +15,7 @@ func NewRepository() *Repository {
 func (r *Repository) Create(team *Team) error {
 	query := `INSERT INTO teams (name, color, created_at, updated_at) 
 			  VALUES ($1, $2, NOW(), NOW()) RETURNING id, created_at, updated_at`
-	
+
 	err := database.DB.QueryRow(query, team.Name, team.Color).Scan(
 		&team.ID, &team.CreatedAt, &team.UpdatedAt,
 	)
@@ -29,7 +29,7 @@ func (r *Repository) GetByID(id int) (*Team, error) {
 	team := &Team{}
 	query := `SELECT id, name, color, created_at, updated_at 
 			  FROM teams WHERE id = $1`
-	
+
 	err := database.DB.QueryRow(query, id).Scan(
 		&team.ID, &team.Name, &team.Color, &team.CreatedAt, &team.UpdatedAt,
 	)
@@ -45,7 +45,7 @@ func (r *Repository) GetByID(id int) (*Team, error) {
 func (r *Repository) GetAll() ([]*Team, error) {
 	query := `SELECT id, name, color, created_at, updated_at 
 			  FROM teams ORDER BY name ASC`
-	
+
 	rows, err := database.DB.Query(query)
 	if err != nil {
 		return nil, err
@@ -71,7 +71,7 @@ func (r *Repository) GetAll() ([]*Team, error) {
 func (r *Repository) Update(id int, team *Team) error {
 	query := `UPDATE teams SET name = $1, color = $2, updated_at = NOW() 
 			  WHERE id = $3 RETURNING updated_at`
-	
+
 	err := database.DB.QueryRow(query, team.Name, team.Color, id).Scan(
 		&team.UpdatedAt,
 	)
@@ -107,7 +107,7 @@ func (r *Repository) AddMember(teamID int, userID int, role string) error {
 	query := `INSERT INTO team_members (team_id, user_id, role, created_at) 
 			  VALUES ($1, $2, $3, NOW()) 
 			  ON CONFLICT (team_id, user_id) DO UPDATE SET role = $3`
-	
+
 	_, err := database.DB.Exec(query, teamID, userID, role)
 	return err
 }
@@ -115,7 +115,7 @@ func (r *Repository) AddMember(teamID int, userID int, role string) error {
 func (r *Repository) GetMembers(teamID int) ([]*TeamMember, error) {
 	query := `SELECT id, team_id, user_id, role, created_at 
 			  FROM team_members WHERE team_id = $1 ORDER BY created_at ASC`
-	
+
 	rows, err := database.DB.Query(query, teamID)
 	if err != nil {
 		return nil, err
@@ -155,4 +155,3 @@ func (r *Repository) RemoveMember(teamID int, userID int) error {
 
 	return nil
 }
-

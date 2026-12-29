@@ -1,4 +1,8 @@
 /** @type {import('next').NextConfig} */
-const nextConfig = {};
+const nextConfig = {
+  async redirects() {
+    return ["/dashboard", "/receipts"].map((source) => ({ source, destination: "/tasks", permanent: false }))
+  },
+}
 
-export default nextConfig;
+export default nextConfig

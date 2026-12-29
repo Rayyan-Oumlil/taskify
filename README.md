@@ -56,7 +56,7 @@ A full-stack distributed task management system built with Go microservices back
 - TypeScript
 - React 19
 - Tailwind CSS
-- shadcn/ui
+- Radix UI
 
 ## Project Structure
 
@@ -109,16 +109,12 @@ TaskAPP/
    npm install
    ```
 
-2. **Set environment variables:**
-   Create `.env.local`:
-   ```
-   NEXT_PUBLIC_API_URL=http://localhost:8080
-   ```
-
-3. **Run development server:**
+2. **Run development server:**
    ```bash
    npm run dev
    ```
+
+The web app is a self-contained demo: it runs on sample data kept in the browser and does not call the API. Run its tests with `npm test` (Node 22.6 or newer).
 
 ## API Documentation
 

@@ -20,7 +20,7 @@ API Gateway :8080          the only service reachable from outside
    ├── Task service          tasks and notes   → task-db
    ├── Project service       projects          → project-db
    ├── Chat service          chats, messages   → chat-db
-   ├── Document service      file metadata     → document-db
+   ├── Document service      files             → document-db
    └── Notification service  activity feed     → notification-db
 ```
 
@@ -31,6 +31,8 @@ The user and team services (`cmd/user-service`, `cmd/team-service`) are in the r
 - `POST /session` creates a workspace, has each service fill it with sample data and returns that data with a token signed with `DEMO_TOKEN_SECRET`, valid for 7 days.
 - Every other route needs that token. The gateway turns it into an `X-Workspace-ID` header, drops whatever the client sent, and every query filters on it.
 - Data older than 8 days is deleted. Each workspace has row limits, and new sessions are rate limited.
+- Files are kept in `document-db`: 3 MB each, 15 MB per workspace, 1 GB in all.
+- A deleted task or file is only hidden, so it can be restored. It is removed for good later, once 10 minutes have passed.
 
 ## Technology Stack
 
@@ -104,11 +106,14 @@ Everything goes through the gateway. All routes but the first two need `Authoriz
 | `GET /health` | Health check |
 | `POST /session` `{"today":"2026-12-29"}` | New demo workspace: its token and data |
 | `GET /state` | Everything the web app shows, in one answer |
-| `GET POST /tasks`, `PUT DELETE /tasks/:id` | Tasks, with assignee, project and due date |
+| `GET POST /tasks`, `PUT DELETE /tasks/:id` | Tasks, with assignee, project, due date, priority and checklist |
+| `POST /tasks/:id/comments` | Comment on a task |
+| `POST /tasks/:id/restore`, `POST /documents/:id/restore` | Undo a deletion |
 | `GET POST /notes`, `PUT DELETE /notes/:id` | Notes |
 | `GET POST /projects`, `PUT DELETE /projects/:id` | Projects. Deleting one deletes its tasks and documents |
 | `GET POST /chats`, `POST /chats/:id/messages`, `PUT /chats/:id/read` | Chats |
-| `GET POST /documents`, `DELETE /documents/:id` | File metadata, never contents |
+| `GET POST /documents`, `DELETE /documents/:id` | Files. An upload carries its contents in base64; lists never do |
+| `GET /documents/:id/contents` | One file, always as `application/octet-stream` |
 | `GET POST /notifications` | Activity feed |
 
 Tables are created and upgraded by each service when it starts (see `cmd/*/main.go`).
@@ -129,6 +134,8 @@ go test ./...
 # or, without Go installed:
 docker compose -f docker-compose.test.yml run --rm test
 ```
+
+GitHub Actions runs the Go checks and the web type check, tests and build on every push to `main`.
 
 **Stop services:**
 ```bash

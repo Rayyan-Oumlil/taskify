@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import type React from "react"
 import { Inter } from "next/font/google"
 import { preconnect } from "react-dom"
+import { SiteAnalytics } from "@/components/site-analytics"
 import "./globals.css"
 
 const inter = Inter({ subsets: ["latin"] })
@@ -22,7 +23,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   if (API) preconnect(new URL(API).origin, { crossOrigin: "anonymous" })
   return (
     <html lang="en">
-      <body className={inter.className}>{children}</body>
+      <body className={inter.className}>
+        {children}
+        {process.env.VERCEL && <SiteAnalytics />}
+      </body>
     </html>
   )
 }
